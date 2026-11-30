@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>입장 체크</title>
+<style>
+  :root{--ink:#1d1b18;--sub:#6b665e;--ok:#2b8a3e;--warn:#d9480f;--bad:#c92a2a;--line:#e6e2da}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:#f6f5f2;color:var(--ink);
+    font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
+  header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:var(--ink);color:#fff;font-size:14px}
+  header b span{color:#ff8a4c}
+  #count{font-variant-numeric:tabular-nums;opacity:.85}
+  .stage{flex:1;display:flex;flex-direction:column;padding:18px;gap:14px}
+  .status{border-radius:20px;padding:28px 22px;color:#fff;text-align:center;transition:background .2s}
+  .status.ok{background:var(--ok)} .status.warn{background:var(--warn)} .status.bad{background:var(--bad)} .status.wait{background:#8a857c}
+  .status .big{font-size:30px;font-weight:800;letter-spacing:-.02em}
+  .status .msg{font-size:15px;opacity:.92;margin-top:6px;line-height:1.5}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px}
+  .name{font-size:26px;font-weight:800}
+  .meta{color:var(--sub);font-size:14px;margin-top:2px}
+  .progress{display:flex;align-items:baseline;gap:6px;margin-top:14px}
+  .progress b{font-size:40px;font-variant-numeric:tabular-nums}
+  .progress span{color:var(--sub)}
+  .dots{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .dots i{width:22px;height:22px;border-radius:50%;background:#eee9e1}
+  .dots i.on{background:var(--ok)}
+  .btns{display:grid;gap:10px}
+  button{font:inherit;border:0;border-radius:14px;padding:18px;font-size:18px;font-weight:700;cursor:pointer}
+  .primary{background:var(--ink);color:#fff}
+  .secondary{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .link{background:none;color:var(--sub);font-size:14px;font-weight:500;padding:8px;text-decoration:underline}
+  button:disabled{opacity:.4}
+  .foot{color:var(--sub);font-size:13px;text-align:center;line-height:1.6;padding:0 8px 18px}
+  .foot a{color:var(--sub)}
+</style>
+</head>
+<body data-token="<?= token ?>" data-dash="<?= dashUrl ?>">
+<header><b>Ticket<span>Flow</span> 입장</b><span id="count">입장 -</span></header>
+<div class="stage">
+  <div class="status wait" id="status"><div class="big" id="s-big">확인 중…</div><div class="msg" id="s-msg"></div></div>
+  <div class="card" id="info" hidden>
+    <div class="name" id="i-name"></div>
+    <div class="meta" id="i-meta"></div>
+    <div class="progress"><b id="i-in">0</b><span id="i-of">/ 0명 입장</span></div>
+    <div class="dots" id="i-dots"></div>
+  </div>
+  <div class="btns" id="btns" hidden>
+    <button class="primary" id="b-all"></button>
+    <button class="secondary" id="b-one">1명만 입장</button>
+    <button class="link" id="b-undo" hidden>방금 입장 되돌리기</button>
+  </div>
+</div>
+<div class="foot">다음 관객은 폰 기본 카메라로 QR을 찍어주세요.<br>QR이 없는 관객은 <a id="dash" href="#" target="_top">대시보드 → 입장 체크</a>에서 이름으로 찾으면 돼요.</div>
+
+<script>
+{
+const RAW = document.body.dataset.token || '';
+const DASH = document.body.dataset.dash || '';
+const IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
+const TOKEN = RAW.indexOf('<' + '?') === 0 ? (location.hash.slice(1) || 'demo-ok') : RAW;
+const $ = s => document.querySelector(s);
+let B = null;
+
+const call = (fn, ...a) => new Promise((res, rej) => {
+  if (!IS_GAS) { try { setTimeout(() => res(Mock[fn](...a)), 200); } catch (e) { rej(e); } return; }
+  google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...a);
+});
+const msgOf = e => (e && e.message) || String(e);
+
+function setStatus(kind, big, msg) {
+  $('#status').className = 'status ' + kind; $('#s-big').textContent = big; $('#s-msg').textContent = msg || '';
+  if (kind !== 'wait' && navigator.vibrate) { try { navigator.vibrate(kind === 'ok' ? 60 : [80, 60, 80]); } catch (e) {} }
+}
+function setCount(sm) { if (sm) $('#count').textContent = `입장 ${sm.entered} / ${sm.total}명`; }
+
+function render(justEntered) {
+  const b = B;
+  $('#info').hidden = !b; $('#btns').hidden = true;
+  if (!b) return setStatus('bad', '유효하지 않은 티켓', '등록되지 않은 QR이에요. 이름으로 다시 찾아주세요.');
+  $('#i-name').textContent = b.name;
+  $('#i-meta').textContent = `${b.id} · ${b.qty}매` + (b.companion ? ` · 동행: ${b.companion}` : '');
+  $('#i-in').textContent = b.entered; $('#i-of').textContent = `/ ${b.qty}명 입장`;
+  $('#i-dots').innerHTML = Array.from({ length: b.qty }, (_, i) => `<i class="${i < b.entered ? 'on' : ''}"></i>`).join('');
+  const left = b.qty - b.entered;
+  if (b.pay === '취소') return setStatus('bad', '취소된 예매', '입장할 수 없는 티켓이에요.');
+  if (b.pay !== '입금완료') return setStatus('warn', '입금 미확인', '입금 확인이 안 된 예매예요. 관리자에게 확인하세요.');
+  if (justEntered) setStatus('ok', '입장 완료 ✓', left ? `일행 ${left}명이 아직 남아 있어요.` : '모든 인원이 입장했어요.');
+  else if (left <= 0) setStatus('bad', '이미 입장 완료', `${b.qty}명 모두 입장했어요 (${b.enteredAt}). 캡처한 QR일 수 있어요.`);
+  else setStatus('ok', b.entered ? `${left}명 입장 가능` : '입장 가능', b.entered ? `일행 ${b.entered}명은 먼저 입장했어요.` : '');
+  $('#btns').hidden = left <= 0 && !justEntered;
+  $('#b-all').hidden = $('#b-one').hidden = left <= 0;
+  $('#b-all').textContent = left > 1 ? `${left}명 모두 입장` : '입장 처리';
+  $('#b-one').hidden = left <= 1;
+  $('#b-undo').hidden = !justEntered;
+}
+
+async function checkin(n) {
+  ['#b-all', '#b-one'].forEach(s => $(s).disabled = true);
+  try { const r = await call('apiCheckin', TOKEN, n, false); B = r.booking; setCount(r.summary); render(true); }
+  catch (e) { setStatus('bad', '처리 안 됨', msgOf(e)); load(); }
+  finally { ['#b-all', '#b-one'].forEach(s => $(s).disabled = false); }
+}
+async function load() {
+  try { const r = await call('apiCheckinInfo', TOKEN); B = r.booking; setCount(r.summary); render(false); }
+  catch (e) { setStatus('bad', '확인 실패', msgOf(e)); }
+}
+
+$('#b-all').onclick = () => checkin(B.qty - B.entered);
+$('#b-one').onclick = () => checkin(1);
+$('#b-undo').onclick = async () => {
+  try { const r = await call('apiUndoCheckin', B.id); B = r.booking; setCount(r.summary); render(false); setStatus('wait', '되돌렸어요', '입장 1명을 취소했어요.'); }
+  catch (e) { setStatus('bad', '되돌리기 실패', msgOf(e)); }
+};
+if (DASH && DASH.indexOf('<' + '?') !== 0) $('#dash').href = DASH + '#checkin';
+else if (!IS_GAS) $('#dash').href = 'index.html#checkin';
+window.addEventListener('hashchange', () => location.reload());
+
+/* 미리보기용 (Apps Script에서는 사용 안 함): #demo-ok, #demo-group, #demo-used, #demo-unpaid, #demo-bad */
+const Mock = (() => {
+  const db = {
+    'demo-ok':     { id: 'TF-0003', name: '박지우', qty: 1, entered: 0, pay: '입금완료', companion: '', enteredAt: '' },
+    'demo-group':  { id: 'TF-0011', name: '한유진', qty: 3, entered: 1, pay: '입금완료', companion: '김하늘, 이도윤', enteredAt: '18:41' },
+    'demo-used':   { id: 'TF-0005', name: '정도윤', qty: 2, entered: 2, pay: '입금완료', companion: '정아라', enteredAt: '18:52' },
+    'demo-unpaid': { id: 'TF-0013', name: '서채원', qty: 2, entered: 0, pay: '미입금', companion: '', enteredAt: '' },
+  };
+  const sm = { entered: 41, total: 72 };
+  const get = t => db[t] ? JSON.parse(JSON.stringify(db[t])) : null;
+  return {
+    apiCheckinInfo: t => ({ booking: get(t), summary: { ...sm } }),
+    apiCheckin: (t, n) => { const b = db[t]; if (!b) throw new Error('유효하지 않은 티켓입니다.');
+      if (b.qty - b.entered < n) throw new Error('남은 입장 인원을 넘었어요.'); b.entered += n; b.enteredAt = '19:02'; sm.entered += n; return { booking: get(t), summary: { ...sm } }; },
+    apiUndoCheckin: id => { const t = Object.keys(db).find(k => db[k].id === id); db[t].entered--; sm.entered--; return { booking: get(t), summary: { ...sm } }; },
+  };
+})();
+
+load();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TicketFlow 관리자</title>
+<style>
+  :root{
+    --bg:#f6f5f2; --card:#fff; --ink:#1d1b18; --sub:#6b665e; --line:#e6e2da;
+    --accent:#d9480f; --accent-soft:#fff1e8; --ok:#2b8a3e; --ok-soft:#ebfbee;
+    --warn:#b7791f; --warn-soft:#fff8e6; --bad:#c92a2a; --bad-soft:#fff0f0;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;font-size:14px;line-height:1.5}
+  header{display:flex;align-items:center;gap:14px;padding:18px 28px;background:var(--ink);color:#fff;flex-wrap:wrap}
+  .brand{font-weight:800;letter-spacing:-.02em;font-size:18px}
+  .brand span{color:#ff8a4c}
+  .event{opacity:.8;font-size:13px}
+  .event b{opacity:1;color:#fff}
+  header .grow{flex:1}
+  .pill{font-size:12px;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.12)}
+  nav{display:flex;gap:4px;padding:0 28px;background:var(--ink);overflow-x:auto}
+  nav button{all:unset;cursor:pointer;color:#bdb7ad;padding:10px 14px;border-bottom:3px solid transparent;font-weight:600;white-space:nowrap}
+  nav button.on{color:#fff;border-color:#ff8a4c}
+  main{max-width:1180px;margin:0 auto;padding:24px 28px 60px}
+  .tab{display:none}.tab.on{display:block}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  .kpi .l{color:var(--sub);font-size:12.5px;font-weight:600}
+  .kpi .v{font-size:28px;font-weight:800;letter-spacing:-.03em;margin-top:4px;font-variant-numeric:tabular-nums}
+  .kpi .v small{font-size:14px;font-weight:600;color:var(--sub);margin-left:2px}
+  .kpi .s{color:var(--sub);font-size:12px;margin-top:2px}
+  .kpi.hl{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .kpi.hl .l,.kpi.hl .s,.kpi.hl .v small{color:#bdb7ad}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-top:16px}
+  .card h3{margin:0 0 12px;font-size:15px}
+  .row{display:flex;gap:16px;flex-wrap:wrap}
+  .row > .card{flex:1;min-width:280px}
+  .bar{height:14px;border-radius:99px;background:#eee9e1;overflow:hidden;display:flex}
+  .bar i{display:block;height:100%;background:var(--ok);transition:width .4s}
+  .bar i.u{background:#f2c38b}
+  .legend{display:flex;gap:16px;color:var(--sub);font-size:12.5px;margin-top:8px}
+  .legend b{color:var(--ink)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+  .alert{display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:10px;background:var(--warn-soft);color:#7a4d00;margin-top:16px;flex-wrap:wrap}
+  .alert .grow{flex:1}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#fff;color:var(--ink)}
+  input:focus,select:focus,textarea:focus{outline:2px solid #ffc9a8;border-color:var(--accent)}
+  .toolbar input[type=search]{flex:1;min-width:200px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{all:unset;cursor:pointer;padding:7px 12px;font-size:13px;color:var(--sub)}
+  .seg button.on{background:var(--ink);color:#fff}
+  .btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:9px;font-weight:600;font-size:13px;background:var(--ink);color:#fff}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .btn.accent{background:var(--accent)}
+  .btn.sm{padding:4px 9px;font-size:12px}
+  .btn[disabled]{opacity:.45;pointer-events:none}
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;font-size:12px;color:var(--sub);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px;border-bottom:1px solid #f0ede7;vertical-align:middle}
+  tr:hover td{background:#fcfbf9}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .who b{display:block}
+  .who span{color:var(--sub);font-size:12px}
+  .tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;white-space:nowrap}
+  .t-ok{background:var(--ok-soft);color:var(--ok)}
+  .t-wait{background:var(--warn-soft);color:var(--warn)}
+  .t-bad{background:var(--bad-soft);color:var(--bad)}
+  .t-mute{background:#f1efea;color:var(--sub)}
+  .chk{width:20px;height:20px;accent-color:var(--ok);cursor:pointer}
+  .memo{width:100%;min-width:120px;border-color:transparent;background:transparent;padding:4px 6px}
+  .memo:hover{border-color:var(--line)}
+  .tbl-wrap{overflow-x:auto}
+  .empty{text-align:center;color:var(--sub);padding:40px}
+  form.settings{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 18px}
+  form.settings label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:12.5px;color:var(--sub)}
+  form.settings .full{grid-column:1/-1}
+  form.settings textarea{min-height:170px;resize:vertical;line-height:1.6}
+  .hint{font-weight:400;font-size:12px;color:var(--sub)}
+  .preview{white-space:pre-wrap;background:#faf8f4;border:1px dashed var(--line);border-radius:10px;padding:14px;font-size:13px}
+  .preview .subj{font-weight:700;margin-bottom:8px}
+  .vars code{background:#f1efea;border-radius:5px;padding:1px 6px;margin:2px;display:inline-block;font-size:12px;cursor:pointer}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--ink);color:#fff;padding:11px 18px;border-radius:10px;transition:.25s;z-index:9;max-width:90vw}
+  #toast.on{opacity:1;transform:translateX(-50%)}
+  #toast.err{background:var(--bad)}
+  .loading{position:fixed;inset:0;display:grid;place-items:center;background:rgba(246,245,242,.85);z-index:8;font-weight:600;color:var(--sub)}
+  .demo{background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:12.5px;padding:8px 28px}
+  .switch{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#bdb7ad;cursor:pointer}
+  .modal{position:fixed;inset:0;background:rgba(29,27,24,.45);display:grid;place-items:center;z-index:10;padding:16px}
+  .modal .box{background:#fff;border-radius:16px;padding:22px;width:min(440px,100%)}
+  .modal h3{margin:0 0 4px}
+  .modal textarea{width:100%;min-height:110px;margin:12px 0;line-height:1.6}
+  .modal .phone{font-size:20px;font-weight:800;letter-spacing:.02em}
+  .modal .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+  @media (max-width:820px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    form.settings{grid-template-columns:1fr}
+    header,nav,main{padding-left:16px;padding-right:16px}
+    .hide-m{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="demo" class="demo" hidden>미리보기 모드 · 가상 데이터로 동작합니다. Apps Script 웹앱으로 배포하면 실제 스프레드시트와 연결돼요. · QR 스캔 화면: <a href="checkin.html#demo-group" style="color:inherit">일행</a> · <a href="checkin.html#demo-ok" style="color:inherit">1인</a> · <a href="checkin.html#demo-used" style="color:inherit">재사용 QR</a></div>
+<header>
+  <div class="brand">Ticket<span>Flow</span></div>
+  <div class="event"><b id="h-event">-</b> · <span id="h-date">-</span></div>
+  <div class="grow"></div>
+  <label class="switch"><input type="checkbox" id="mask"> 개인정보 가리기</label>
+  <span class="pill" id="h-quota">메일 잔여 -</span>
+  <button class="btn ghost sm" id="refresh">새로고침</button>
+</header>
+<nav>
+  <button data-tab="dash" class="on">대시보드</button>
+  <button data-tab="list">예매자 관리</button>
+  <button data-tab="checkin">입장 체크</button>
+  <button data-tab="logs">발송 내역</button>
+  <button data-tab="settings">행사 설정</button>
+</nav>
+
+<main>
+  <!-- 대시보드 -->
+  <section class="tab on" id="tab-dash">
+    <div class="kpis">
+      <div class="kpi"><div class="l">전체 예매 수량</div><div class="v" id="k-total">-</div><div class="s" id="k-total-s"></div></div>
+      <div class="kpi"><div class="l">입금 완료</div><div class="v" id="k-paid">-</div><div class="s" id="k-paid-s"></div></div>
+      <div class="kpi"><div class="l">미입금</div><div class="v" id="k-unpaid">-</div><div class="s" id="k-unpaid-s"></div></div>
+      <div class="kpi hl"><div class="l">확정 매출</div><div class="v" id="k-rev">-</div><div class="s" id="k-rev-s"></div></div>
+    </div>
+    <div id="pending-alert"></div>
+    <div class="row">
+      <div class="card">
+        <h3>입금 확인율 <span id="rate" style="float:right;color:var(--ok)"></span></h3>
+        <div class="bar"><i id="bar-paid"></i><i class="u" id="bar-unpaid"></i></div>
+        <div class="legend">
+          <span><i class="dot" style="background:var(--ok)"></i>입금완료 <b id="lg-paid"></b></span>
+          <span><i class="dot" style="background:#f2c38b"></i>미입금 <b id="lg-unpaid"></b></span>
+        </div>
+      </div>
+      <div class="card">
+        <h3 id="mail-title">확정 안내</h3>
+        <div class="bar"><i id="bar-mail"></i></div>
+        <div class="legend">
+          <span><i class="dot" style="background:var(--ok)"></i>안내완료 <b id="lg-mail"></b></span>
+          <span>안내 대기 <b id="lg-mailwait"></b></span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>미입금자 <span class="hint" id="unpaid-hint"></span></h3>
+      <div class="tbl-wrap"><table id="unpaid-table"></table></div>
+    </div>
+  </section>
+
+  <!-- 예매자 관리 -->
+  <section class="tab" id="tab-list">
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="이름 · 입금자명 · 연락처 · 예매번호 검색">
+      <div class="seg" id="filter">
+        <button data-f="all" class="on">전체</button>
+        <button data-f="미입금">미입금</button>
+        <button data-f="입금완료">입금완료</button>
+        <button data-f="mailwait">안내대기</button>
+        <button data-f="취소">취소</button>
+      </div>
+      <button class="btn ghost" id="export">CSV</button>
+    </div>
+    <div class="card" style="margin-top:0;padding:8px 10px">
+      <div class="tbl-wrap"><table id="main-table"></table></div>
+    </div>
+  </section>
+
+  <!-- 입장 체크 -->
+  <section class="tab" id="tab-checkin">
+    <div class="card" style="margin-top:0">
+      <h3>입장 현황 <span id="ci-rate" style="float:right;color:var(--ok)"></span></h3>
+      <div class="bar"><i id="ci-bar"></i></div>
+      <div class="legend"><span><i class="dot" style="background:var(--ok)"></i>입장 <b id="ci-in"></b></span><span>입장 전 <b id="ci-left"></b></span></div>
+      <p class="hint" style="margin:10px 0 0">QR이 있는 관객은 스태프 폰 기본 카메라로 찍으면 입장 화면이 열려요. 여기서는 QR 없이 온 관객을 이름으로 찾아 처리해요.</p>
+    </div>
+    <div class="toolbar" style="margin-top:16px">
+      <input type="search" id="ci-q" placeholder="이름 · 이메일 · 동행자 · 예매번호" style="font-size:16px">
+      <div class="seg" id="ci-filter"><button data-f="todo" class="on">입장 전</button><button data-f="all">전체</button></div>
+    </div>
+    <div class="card" style="margin-top:0;padding:8px 10px"><div class="tbl-wrap"><table id="ci-table"></table></div></div>
+  </section>
+
+  <!-- 발송 내역 -->
+  <section class="tab" id="tab-logs">
+    <div class="card" style="margin-top:0">
+      <h3>최근 발송 내역 <span class="hint">최근 50건 · 전체는 스프레드시트 "발송로그" 시트</span></h3>
+      <div class="tbl-wrap"><table id="log-table"></table></div>
+    </div>
+  </section>
+
+  <!-- 행사 설정 -->
+  <section class="tab" id="tab-settings">
+    <div class="row">
+      <div class="card" style="flex:1.4">
+        <h3>행사 정보</h3>
+        <form class="settings" id="sform">
+          <label class="full">행사명<input name="행사명"></label>
+          <label>행사 일자<input name="행사일자" type="date"></label>
+          <label>행사 장소<input name="행사장소"></label>
+          <label>사전예매 가격 (원)<input name="사전예매가격" inputmode="numeric"></label>
+          <label>현장예매 가격 (원)<input name="현장예매가격" inputmode="numeric"></label>
+          <label>사전예매 마감일<input name="사전예매마감일" type="date"></label>
+          <label>발신자 이름<input name="발신자이름"></label>
+          <label class="full">입금 계좌<input name="입금계좌" placeholder="은행 계좌번호 (예금주)"></label>
+          <label>입금 체크 시 확정 메일
+            <select name="입금확인시자동발송"><option value="Y">자동 발송</option><option value="N">수동 발송</option></select></label>
+          <label>확정 메일 QR
+            <select name="확정메일QR포함"><option value="Y">입장 QR 포함</option><option value="N">포함 안 함</option></select></label>
+          <label>신청 접수 안내 메일
+            <select name="신청접수메일발송"><option value="N">보내지 않음</option><option value="Y">폼 제출 즉시 발송</option></select></label>
+          <label class="full">확정 메일 제목<input name="확정메일제목"></label>
+          <label class="full">확정 메일 본문
+            <textarea name="확정메일본문"></textarea>
+            <span class="vars hint">변수 (클릭해서 삽입):
+              <code>{행사명}</code><code>{예매자명}</code><code>{수량}</code><code>{금액}</code><code>{예매번호}</code><code>{행사일자}</code><code>{행사장소}</code><code>{입금계좌}</code><code>{사전예매마감일}</code><code>{동행자}</code></span>
+          </label>
+          <label class="full">문자 안내 문구 <span class="hint">이메일이 없는 예매자에게 직접 보낼 확정 문자 (대시보드에서 복사)</span><textarea name="문자안내문구" style="min-height:80px"></textarea></label>
+          <label class="full">접수 안내 메일 제목<input name="접수메일제목"></label>
+          <label class="full">접수 안내 메일 본문<textarea name="접수메일본문" style="min-height:130px"></textarea></label>
+          <div class="full" style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="submit" class="btn accent">설정 저장</button>
+            <button type="button" class="btn ghost" id="recalc">미입금 건 금액 재계산</button>
+          </div>
+        </form>
+      </div>
+      <div class="card" style="position:sticky;top:12px;align-self:flex-start">
+        <h3>확정 메일 미리보기</h3>
+        <div class="preview" id="preview"></div>
+        <p class="hint">첫 번째 예매자 정보로 렌더링한 예시예요.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="sms" hidden><div class="box">
+  <h3>문자로 확정 안내</h3>
+  <div class="hint">이메일이 없는 예매자예요. 아래 번호로 문구를 보내고 "안내 완료"를 눌러주세요.</div>
+  <div class="phone" id="sms-phone" style="margin-top:12px"></div>
+  <textarea id="sms-text"></textarea>
+  <div class="acts">
+    <button class="btn ghost" id="sms-close">닫기</button>
+    <button class="btn ghost" id="sms-copy">문구 복사</button>
+    <button class="btn accent" id="sms-done">안내 완료</button>
+  </div>
+</div></div>
+<div id="toast"></div>
+<div class="loading" id="loading">불러오는 중…</div>
+
+<script>
+/* ───── 서버 호출 (Apps Script) / 미리보기 모드 ───── */
+const IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
+const call = (fn, ...args) => new Promise((resolve, reject) => {
+  if (!IS_GAS) { try { setTimeout(() => resolve(Mock[fn](...args)), 150); } catch (e) { reject(e); } return; }
+  google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
+});
+
+/* ───── 상태 ───── */
+let DATA = null, FILTER = 'all', QUERY = '';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const won = n => Number(n || 0).toLocaleString('ko-KR');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const masked = () => $('#mask').checked;
+const mName = s => !masked() || !s ? s : s[0] + '○'.repeat(Math.max(1, s.length - 1));
+const mPhone = s => !masked() || !s ? s : String(s).replace(/(\d{3})[-\s]?(\d{3,4})[-\s]?(\d{4})/, '$1-****-$3');
+const mEmail = s => !masked() || !s ? s : String(s).replace(/^(.{2}).*(@.*)$/, '$1***$2');
+
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'on' + (err ? ' err' : '');
+  clearTimeout(t._t); t._t = setTimeout(() => t.className = '', err ? 5000 : 2600);
+}
+const ask = msg => !IS_GAS || confirm(msg); // 미리보기(샌드박스)에선 확인창 생략
+const hasEmail = b => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(b.email || '').trim());
+const DONE = ['발송완료', '문자안내'];
+const errMsg = e => (e && e.message) || String(e);
+
+async function load() {
+  $('#loading').hidden = false;
+  try { DATA = await call('apiGetData'); recompute(); renderAll(); }
+  catch (e) { toast(errMsg(e), true); }
+  finally { $('#loading').hidden = true; }
+}
+
+function recompute() {
+  const list = DATA.bookings, active = list.filter(b => b.pay !== '취소'), paid = active.filter(b => b.pay === '입금완료');
+  const sum = (a, k) => a.reduce((x, b) => x + (b[k] || 0), 0);
+  const totalQty = sum(active, 'qty'), paidQty = sum(paid, 'qty');
+  DATA.stats = { bookings: active.length, totalQty, paidQty, unpaidQty: totalQty - paidQty,
+    revenue: sum(paid, 'amount'), expected: sum(active, 'amount'),
+    rate: totalQty ? Math.round(paidQty / totalQty * 100) : 0,
+    mailPending: paid.filter(b => !DONE.includes(b.mail)).length, canceled: list.length - active.length,
+    enteredQty: sum(paid, 'entered') };
+}
+
+function renderAll() { renderHeader(); renderDash(); renderList(); renderCheckin(); renderLogs(); renderSettings(); }
+
+function renderHeader() {
+  const s = DATA.settings;
+  $('#h-event').textContent = s['행사명'] || '행사명 미설정';
+  $('#h-date').textContent = s['행사일자'] ? fmtDDay(s['행사일자']) : '';
+  $('#h-quota').textContent = `오늘 메일 잔여 ${DATA.quota}건`;
+}
+function fmtDDay(d) {
+  const diff = Math.ceil((new Date(d + 'T00:00:00') - new Date(new Date().toDateString())) / 864e5);
+  return `${d} (${diff > 0 ? 'D-' + diff : diff === 0 ? 'D-DAY' : '종료'})`;
+}
+
+const payTag = p => `<span class="tag ${p === '입금완료' ? 't-ok' : p === '취소' ? 't-mute' : 't-wait'}">${esc(p)}</span>`;
+const mailTag = b => b.pay === '취소' ? '<span class="tag t-mute">-</span>'
+  : b.mail === '발송완료' ? '<span class="tag t-ok">메일 발송</span>'
+  : b.mail === '문자안내' ? '<span class="tag t-ok">문자 안내</span>'
+  : b.pay === '입금완료' && !hasEmail(b) ? '<span class="tag t-wait">문자 필요</span>'
+  : b.mail === '발송실패' ? '<span class="tag t-bad">발송 실패</span>'
+  : b.pay === '입금완료' ? '<span class="tag t-wait">발송 대기</span>' : '<span class="tag t-mute">입금 대기</span>';
+
+function renderDash() {
+  const st = DATA.stats, price = Number(DATA.settings['사전예매가격'] || 0);
+  $('#k-total').innerHTML = `${st.totalQty}<small>매</small>`;
+  $('#k-total-s').textContent = `${st.bookings}건 신청` + (st.canceled ? ` · 취소 ${st.canceled}건` : '');
+  $('#k-paid').innerHTML = `${st.paidQty}<small>매</small>`;
+  $('#k-paid-s').textContent = `${DATA.bookings.filter(b => b.pay === '입금완료').length}건`;
+  $('#k-unpaid').innerHTML = `${st.unpaidQty}<small>매</small>`;
+  $('#k-unpaid-s').textContent = `미수금 ${won(st.expected - st.revenue)}원`;
+  $('#k-rev').innerHTML = `${won(st.revenue)}<small>원</small>`;
+  $('#k-rev-s').textContent = `예상 총액 ${won(st.expected)}원 · 1매 ${won(price)}원`;
+  $('#rate').textContent = st.rate + '%';
+  $('#bar-paid').style.width = st.rate + '%';
+  $('#bar-unpaid').style.width = (st.totalQty ? 100 - st.rate : 0) + '%';
+  $('#lg-paid').textContent = st.paidQty + '매'; $('#lg-unpaid').textContent = st.unpaidQty + '매';
+  const paidCnt = DATA.bookings.filter(b => b.pay === '입금완료').length, sent = paidCnt - st.mailPending;
+  $('#bar-mail').style.width = (paidCnt ? Math.round(sent / paidCnt * 100) : 0) + '%';
+  $('#lg-mail').textContent = sent + '건';
+  $('#mail-title').textContent = '확정 안내 (메일 · 문자)'; $('#lg-mailwait').textContent = st.mailPending + '건';
+
+  const waiting = DATA.bookings.filter(b => b.pay === '입금완료' && !DONE.includes(b.mail));
+  const wMail = waiting.filter(hasEmail).length, wSms = waiting.length - wMail;
+  $('#pending-alert').innerHTML = waiting.length ? `<div class="alert"><span class="grow">입금 완료됐지만 아직 확정 안내를 받지 못한 예매자가 <b>${waiting.length}명</b> 있어요.
+    ${wSms ? ` 이 중 <b>${wSms}명</b>은 이메일이 없어 문자로 직접 안내해야 해요 (예매자 관리 → 문자 필요).` : ''}</span>
+    ${wMail ? `<button class="btn sm accent" onclick="sendPending()">메일 ${wMail}건 모두 발송</button>` : ''}
+    ${wSms ? `<button class="btn sm ghost" onclick="goFilter('mailwait')">문자 대상 보기</button>` : ''}</div>` : '';
+
+  const unpaid = DATA.bookings.filter(b => b.pay === '미입금');
+  $('#unpaid-hint').textContent = unpaid.length ? `· ${unpaid.length}명 · 입금자명으로 통장 내역과 대조하세요` : '';
+  $('#unpaid-table').innerHTML = unpaid.length ? `<tr><th>입금 확인</th><th>입금자명</th><th>예매자</th><th class="num">수량</th><th class="num">금액</th><th class="hide-m">신청일시</th></tr>` +
+    unpaid.map(b => `<tr><td><input type="checkbox" class="chk" onchange="setPay('${b.id}', this.checked ? '입금완료' : '미입금', this)"></td>
+      <td><b>${esc(mName(b.depositor))}</b></td><td>${esc(mName(b.name))}</td><td class="num">${b.qty}</td>
+      <td class="num">${won(b.amount)}원</td><td class="hide-m" style="color:var(--sub)">${esc(b.createdAt)}</td></tr>`).join('')
+    : '<tr><td class="empty">미입금자가 없어요 🎉</td></tr>';
+}
+
+const dupKeys = b => [String(b.email || '').trim().toLowerCase(), String(b.phone || '').replace(/\D/g, '')].filter(Boolean);
+function dupSet() {
+  const cnt = {}; DATA.bookings.filter(b => b.pay !== '취소').forEach(b => dupKeys(b).forEach(k => cnt[k] = (cnt[k] || 0) + 1));
+  return b => dupKeys(b).some(k => cnt[k] > 1);
+}
+function goFilter(f) { $$('nav button')[1].click(); $$('#filter button').find(x => x.dataset.f === f).click(); }
+function renderList() {
+  const isDup = dupSet();
+  const q = QUERY.trim().toLowerCase().replace(/-/g, '');
+  const rows = DATA.bookings.filter(b => {
+    if (FILTER === 'mailwait') { if (!(b.pay === '입금완료' && !DONE.includes(b.mail))) return false; }
+    else if (FILTER !== 'all' && b.pay !== FILTER) return false;
+    if (!q) return true;
+    return [b.name, b.depositor, b.phone, b.id, b.email, b.companion].some(v => String(v).toLowerCase().replace(/-/g, '').includes(q));
+  });
+  $('#main-table').innerHTML = `<tr><th>입금</th><th>예매번호</th><th>예매자</th><th>입금자명</th><th class="num">수량</th><th class="num">금액</th>
+    <th>입금 상태</th><th>알림 상태</th><th class="hide-m">메모</th><th></th></tr>` +
+    (rows.length ? rows.map(b => `<tr>
+      <td><input type="checkbox" class="chk" ${b.pay === '입금완료' ? 'checked' : ''} ${b.pay === '취소' ? 'disabled' : ''}
+        onchange="setPay('${b.id}', this.checked ? '입금완료' : '미입금', this)"></td>
+      <td style="color:var(--sub);font-size:12.5px;white-space:nowrap">${esc(b.id)}</td>
+      <td class="who"><b>${esc(mName(b.name))}${b.pay !== '취소' && isDup(b) ? ' <span class="tag t-bad" title="같은 이메일/전화번호로 여러 번 신청됨">중복?</span>' : ''}</b><span>${[b.email ? esc(mEmail(b.email)) : '', b.phone ? esc(mPhone(b.phone)) : '', b.companion ? '동행: ' + esc(mName(b.companion)) : ''].filter(Boolean).join(' · ')}</span></td>
+      <td>${esc(mName(b.depositor))}</td>
+      <td class="num">${b.qty}</td><td class="num">${won(b.amount)}</td>
+      <td>${payTag(b.pay)}</td><td title="${esc(b.mailedAt)}">${mailTag(b)}</td>
+      <td class="hide-m"><input class="memo" value="${esc(b.memo)}" placeholder="메모" onchange="saveMemo('${b.id}', this.value)"></td>
+      <td style="white-space:nowrap">${actions(b)}</td></tr>`).join('')
+    : `<tr><td colspan="10" class="empty">조건에 맞는 예매가 없어요</td></tr>`);
+}
+function actions(b) {
+  if (b.pay === '취소') return `<button class="btn ghost sm" onclick="setPay('${b.id}','미입금')">취소 해제</button>`;
+  const send = b.pay !== '입금완료' ? ''
+    : b.mail === '문자안내' ? `<button class="btn ghost sm" onclick="openSms('${b.id}')">문자 다시보기</button>`
+    : !hasEmail(b) ? `<button class="btn sm" onclick="openSms('${b.id}')">문자 안내</button>`
+    : (b.mail === '발송완료' ? `<button class="btn ghost sm" onclick="sendConfirm('${b.id}', true)">재발송</button>`
+                              : `<button class="btn sm" onclick="sendConfirm('${b.id}', false)">확정 발송</button>`);
+  return send + ` <button class="btn ghost sm" onclick="cancelBooking('${b.id}')">취소</button>`;
+}
+
+let CI_FILTER = 'todo', CI_Q = '';
+function renderCheckin() {
+  const st = DATA.stats, rate = st.paidQty ? Math.round(st.enteredQty / st.paidQty * 100) : 0;
+  $('#ci-rate').textContent = rate + '%'; $('#ci-bar').style.width = rate + '%';
+  $('#ci-in').textContent = st.enteredQty + '명'; $('#ci-left').textContent = (st.paidQty - st.enteredQty) + '명';
+  const q = CI_Q.trim().toLowerCase();
+  const rows = DATA.bookings.filter(b => b.pay === '입금완료')
+    .filter(b => CI_FILTER === 'all' || b.entered < b.qty)
+    .filter(b => !q || [b.name, b.email, b.companion, b.id, b.depositor].some(v => String(v).toLowerCase().includes(q)));
+  $('#ci-table').innerHTML = `<tr><th>예매자</th><th class="num">입장</th><th class="hide-m">입장 시각</th><th></th></tr>` +
+    (rows.length ? rows.map(b => { const left = b.qty - b.entered; return `<tr>
+      <td class="who"><b>${esc(mName(b.name))}</b><span>${esc(b.id)} · ${b.qty}매${b.companion ? ' · 동행: ' + esc(mName(b.companion)) : ''}</span></td>
+      <td class="num"><span class="tag ${left ? (b.entered ? 't-wait' : 't-mute') : 't-ok'}">${b.entered} / ${b.qty}</span></td>
+      <td class="hide-m" style="color:var(--sub)">${esc(b.enteredAt)}</td>
+      <td style="white-space:nowrap;text-align:right">
+        ${left ? `<button class="btn sm" onclick="checkin('${b.id}', ${left})">${left > 1 ? left + '명 입장' : '입장'}</button>` : ''}
+        ${left > 1 ? `<button class="btn ghost sm" onclick="checkin('${b.id}', 1)">1명</button>` : ''}
+        ${b.entered ? `<button class="btn ghost sm" onclick="undoCheckin('${b.id}')">되돌리기</button>` : ''}
+      </td></tr>`; }).join('')
+    : `<tr><td colspan="4" class="empty">${q ? '찾는 예매가 없어요. 미입금·취소 예매는 여기 나오지 않아요.' : '모두 입장했어요 🎉'}</td></tr>`);
+}
+async function checkin(id, n) {
+  try { const r = await call('apiCheckin', id, n, true); replaceBooking(r.booking); toast(`${mName(r.booking.name)}님 ${n}명 입장 (${r.booking.entered}/${r.booking.qty})`); }
+  catch (e) { toast(errMsg(e), true); }
+}
+async function undoCheckin(id) {
+  try { const r = await call('apiUndoCheckin', id); replaceBooking(r.booking); toast('입장 1명을 되돌렸어요'); }
+  catch (e) { toast(errMsg(e), true); }
+}
+
+function renderLogs() {
+  const L = DATA.logs;
+  $('#log-table').innerHTML = L.length ? `<tr><th>일시</th><th>예매번호</th><th>수신자</th><th>유형</th><th>결과</th><th class="hide-m">상세</th></tr>` +
+    L.map(l => `<tr><td style="white-space:nowrap">${esc(l.at)}</td><td>${esc(l.id)}</td><td>${esc(mEmail(l.to))}</td><td>${esc(l.type)}</td>
+      <td><span class="tag ${l.result === '성공' ? 't-ok' : 't-bad'}">${esc(l.result)}</span></td><td class="hide-m" style="color:var(--sub)">${esc(l.detail)}</td></tr>`).join('')
+    : '<tr><td class="empty">아직 발송 내역이 없어요</td></tr>';
+}
+
+function renderSettings() {
+  const f = $('#sform'), s = DATA.settings;
+  [...f.elements].forEach(el => { if (el.name && s[el.name] !== undefined) el.value = s[el.name]; });
+  renderPreview();
+}
+function renderPreview() {
+  const f = $('#sform'), get = n => f.elements[n].value;
+  const b = DATA.bookings[0] || { name: '홍길동', qty: 2, amount: 8000, id: 'TF-0001', depositor: '홍길동' };
+  const vars = { '행사명': get('행사명'), '행사일자': get('행사일자'), '행사장소': get('행사장소'), '입금계좌': get('입금계좌'),
+    '사전예매마감일': get('사전예매마감일'), '예매자명': mName(b.name), '수량': b.qty, '금액': won(b.amount), '예매번호': b.id, '입금자명': mName(b.depositor) };
+  const r = t => String(t).replace(/\{([^}]+)\}/g, (m, k) => vars[k] !== undefined ? vars[k] : m);
+  const qr = get('확정메일QR포함') === 'Y' ? `<div style="margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:14px;text-align:center;background:#fff">
+    <b>${esc(get('행사명'))} 입장 QR</b><div class="hint">${esc(mName(b.name))} · ${b.qty}매 · ${esc(b.id)}</div>
+    <svg viewBox="0 0 21 21" width="120" height="120" style="margin:10px auto;display:block" shape-rendering="crispEdges">${fakeQr()}</svg>
+    <div class="hint">실제 메일에는 예매마다 고유한 QR이 들어가요</div></div>` : '';
+  $('#preview').innerHTML = `<div class="subj">${esc(r(get('확정메일제목')))}</div>${esc(r(get('확정메일본문')))}${qr}`;
+}
+
+function fakeQr() { // 미리보기용 장식 패턴 (실제 QR 아님)
+  let o = '', x = 7;
+  const finder = (a, b) => `<rect x="${a}" y="${b}" width="7" height="7"/><rect x="${a+1}" y="${b+1}" width="5" height="5" fill="#fff"/><rect x="${a+2}" y="${b+2}" width="3" height="3"/>`;
+  for (let i = 0; i < 21; i++) for (let j = 0; j < 21; j++) {
+    if ((i < 8 && j < 8) || (i < 8 && j > 12) || (i > 12 && j < 8)) continue;
+    x = (x * 73 + 41) % 101; if (x % 2) o += `<rect x="${j}" y="${i}" width="1" height="1"/>`;
+  }
+  return o + finder(0, 0) + finder(14, 0) + finder(0, 14);
+}
+
+/* ───── 액션 ───── */
+function replaceBooking(nb) {
+  const i = DATA.bookings.findIndex(b => b.id === nb.id);
+  if (i >= 0) DATA.bookings[i] = nb;
+  recompute(); renderDash(); renderList(); renderCheckin();
+}
+async function setPay(id, status, el) {
+  if (el) el.disabled = true;
+  try {
+    const r = await call('apiSetPayment', id, status);
+    replaceBooking(r.booking);
+    if (r.mail && r.mail.error) toast('입금 처리됨 · 메일 실패: ' + r.mail.error, true);
+    else if (r.mail && r.mail.noEmail) { toast(`${mName(r.booking.name)}님 입금 확인 · 이메일이 없어 문자로 안내해 주세요`); openSms(r.booking.id); }
+    else if (r.mail && r.mail.sent) toast(`${mName(r.booking.name)}님 입금 확인 · 확정 메일 발송 완료`);
+    else toast(`${mName(r.booking.name)}님 → ${status}`);
+    refreshLogs();
+  } catch (e) { toast(errMsg(e), true); if (el) el.checked = !el.checked; }
+  finally { if (el) el.disabled = false; }
+}
+async function sendConfirm(id, force) {
+  if (force && !ask('이미 확정 메일을 보낸 예매자예요. 다시 보낼까요?')) return;
+  try { const r = await call('apiSendConfirm', id, force); replaceBooking(r.booking);
+    toast(r.mail.skipped ? '이미 발송된 메일이라 건너뛰었어요' : '확정 메일을 보냈어요'); refreshLogs(); }
+  catch (e) { toast(errMsg(e), true); load(); }
+}
+async function sendPending() {
+  if (!ask(`이메일이 있는 안내 대기자에게 확정 메일을 보낼까요?`)) return;
+  $('#loading').hidden = false;
+  try { const r = await call('apiSendPending'); toast(`${r.ok}건 발송` + (r.noEmail ? ` · 문자 안내 필요 ${r.noEmail}명` : '') + (r.fails.length ? ` · 실패 ${r.fails.length}건: ${r.fails[0]}` : ''), !!r.fails.length); }
+  catch (e) { toast(errMsg(e), true); }
+  await load();
+}
+let SMS_ID = null;
+function renderTpl(t, b) {
+  const s = DATA.settings;
+  const v = { '행사명': s['행사명'], '행사일자': s['행사일자'], '행사장소': s['행사장소'], '입금계좌': s['입금계좌'], '사전예매마감일': s['사전예매마감일'],
+    '예매자명': b.name, '수량': b.qty, '금액': won(b.amount), '예매번호': b.id, '입금자명': b.depositor };
+  return String(t || '').replace(/\{([^}]+)\}/g, (m, k) => v[k] !== undefined ? v[k] : m);
+}
+function openSms(id) {
+  const b = DATA.bookings.find(x => x.id === id); SMS_ID = id;
+  $('#sms-phone').textContent = b.phone || '전화번호 없음';
+  $('#sms-text').value = renderTpl(DATA.settings['문자안내문구'], b);
+  $('#sms-done').textContent = b.mail === '문자안내' ? '안내 완료 해제' : '안내 완료';
+  $('#sms').hidden = false;
+}
+$('#sms-close').onclick = () => $('#sms').hidden = true;
+$('#sms-copy').onclick = async () => {
+  const ta = $('#sms-text');
+  try { await navigator.clipboard.writeText(ta.value); toast('문구를 복사했어요'); }
+  catch (e) { ta.select(); toast('문구를 선택해 두었어요. Ctrl/⌘+C로 복사하세요'); }
+};
+$('#sms-done').onclick = async () => {
+  const b = DATA.bookings.find(x => x.id === SMS_ID), done = b.mail !== '문자안내';
+  try { const r = await call('apiMarkManual', SMS_ID, done); replaceBooking(r.booking); $('#sms').hidden = true;
+    toast(done ? `${mName(b.name)}님 문자 안내 완료` : '안내 완료 표시를 해제했어요'); refreshLogs(); }
+  catch (e) { toast(errMsg(e), true); }
+};
+async function cancelBooking(id) {
+  const b = DATA.bookings.find(x => x.id === id);
+  if (!ask(`${mName(b.name)}님(${b.qty}매) 예매를 취소 처리할까요?\n집계에서 제외됩니다.`)) return;
+  setPay(id, '취소');
+}
+async function saveMemo(id, memo) {
+  try { await call('apiSaveMemo', id, memo); const b = DATA.bookings.find(x => x.id === id); b.memo = memo; toast('메모 저장'); }
+  catch (e) { toast(errMsg(e), true); }
+}
+async function refreshLogs() {
+  if (!IS_GAS) { DATA.logs = Mock._logs.slice(0, 50); renderLogs(); return; }
+  try { const d = await call('apiGetData'); DATA.logs = d.logs; DATA.quota = d.quota; renderLogs(); renderHeader(); } catch (e) {}
+}
+
+/* ───── 이벤트 ───── */
+$$('nav button').forEach(b => b.onclick = () => {
+  $$('nav button').forEach(x => x.classList.toggle('on', x === b));
+  $$('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
+});
+$$('#filter button').forEach(b => b.onclick = () => {
+  FILTER = b.dataset.f; $$('#filter button').forEach(x => x.classList.toggle('on', x === b)); renderList();
+});
+$('#q').oninput = e => { QUERY = e.target.value; renderList(); };
+$('#ci-q').oninput = e => { CI_Q = e.target.value; renderCheckin(); };
+$$('#ci-filter button').forEach(b => b.onclick = () => { CI_FILTER = b.dataset.f; $$('#ci-filter button').forEach(x => x.classList.toggle('on', x === b)); renderCheckin(); });
+$('#mask').onchange = () => { try { localStorage.setItem('tf-mask', $('#mask').checked ? '1' : ''); } catch (e) {} if (DATA) renderAll(); };
+$('#refresh').onclick = load;
+$('#sform').oninput = renderPreview;
+$$('.vars code').forEach(c => c.onclick = () => {
+  const ta = $('#sform').elements['확정메일본문'], p = ta.selectionStart ?? ta.value.length;
+  ta.value = ta.value.slice(0, p) + c.textContent + ta.value.slice(p); ta.focus(); renderPreview();
+});
+$('#sform').onsubmit = async e => {
+  e.preventDefault();
+  const obj = {}; [...e.target.elements].forEach(el => { if (el.name) obj[el.name] = el.value; });
+  try { DATA.settings = await call('apiSaveSettings', obj); renderHeader(); toast('설정을 저장했어요'); }
+  catch (err) { toast(errMsg(err), true); }
+};
+$('#recalc').onclick = async () => {
+  if (!ask('현재 사전예매 가격으로 미입금 건의 금액을 다시 계산할까요? (입금완료 건은 그대로)')) return;
+  try { const n = await call('apiRecalcUnpaid'); toast(`${n}건 금액을 갱신했어요`); load(); } catch (e) { toast(errMsg(e), true); }
+};
+$('#export').onclick = () => {
+  if (!IS_GAS) return toast('미리보기에서는 다운로드가 막혀 있어요. 실제 웹앱에서는 CSV로 저장돼요.');
+  const head = ['예매번호','신청일시','이름','입금자명','연락처','이메일','수량','금액','입금상태','메일상태','메모'];
+  const rows = DATA.bookings.map(b => [b.id,b.createdAt,mName(b.name),mName(b.depositor),mPhone(b.phone),mEmail(b.email),b.qty,b.amount,b.pay,b.mail,b.memo]);
+  const csv = '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `TicketFlow_${DATA.settings['행사명'] || '예매'}_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+};
+
+/* ───── 미리보기용 가상 데이터 (Apps Script에서는 사용 안 함) ───── */
+const Mock = (() => {
+  const names = ['김민지','이서준','박지우','최하은','정도윤','강서연','조예준','윤지민','장하준','임수아','한유진','오시우','서채원','신동현','권나연','황준서'];
+  const settings = { '행사명':'Extreme Songknot','행사일자':'2026-12-19','행사장소':'BENDER LIVEHOUSE','문자안내문구':'[{행사명}] {예매자명}님 사전예매({수량}매)가 확정되었습니다. 12/19(토) {행사장소}에서 뵙겠습니다!','사전예매가격':4000,'현장예매가격':5000,
+    '사전예매마감일':'2026-12-18','입금계좌':'○○은행 000000-00-000000 (예금주)','발신자이름':'노래매듭','입금확인시자동발송':'Y','신청접수메일발송':'N',
+    '확정메일제목':'[{행사명}] 사전예매가 확정되었습니다',
+    '확정메일본문':'안녕하세요, {행사명}입니다.\n\n{예매자명}님의 사전예매가 확정되었습니다.\n\n· 예매번호: {예매번호}\n· 예매 수량: {수량}매\n· 결제 금액: {금액}원\n· 공연 일자: {행사일자}\n· 장소: {행사장소}\n\n입장 시 아래 QR 코드를 보여주세요. (캡처해 두시면 편해요)\n공연장에서 뵙겠습니다!',
+    '확정메일QR포함':'Y','접수메일제목':'[{행사명}] 예매 신청이 접수되었습니다',
+    '접수메일본문':'안녕하세요, {행사명}입니다.\n\n{예매자명}님의 예매 신청({수량}매)이 접수되었습니다.\n\n아래 계좌로 {금액}원을 입금해 주시면 확인 후 확정 메일을 보내드립니다.\n· 입금계좌: {입금계좌}\n· 입금 기한: {사전예매마감일}\n\n감사합니다.' };
+  const bookings = names.map((n, i) => {
+    const qty = [1,2,1,1,3,2,1,1,2,1,4,1,2,1,1,2][i];
+    const pay = i < 9 ? '입금완료' : i === 15 ? '취소' : '미입금';
+    return { row: i + 2, id: 'TF-' + String(i + 1).padStart(4, '0'), createdAt: `2026-11-${String(20 + Math.floor(i / 2)).padStart(2,'0')} ${10 + i % 9}:${String(i * 7 % 60).padStart(2,'0')}`,
+      name: n, email: i === 0 ? '' : i === 13 ? 'user2@example.com' : `user${i + 1}@example.com`, phone: i === 0 ? '010-1000-2000' : '', qty, amount: qty * 4000,
+      companion: qty > 1 ? ['김하늘','이도윤','박서아','최지호'].slice(0, qty - 1).join(', ') : '', entered: i < 4 ? Math.min(qty, i % 2 ? qty : 1) : 0, enteredAt: i < 4 ? '18:4' + i : '',
+      depositor: i === 4 ? '정도윤엄마' : n, pay, paidAt: pay === '입금완료' ? '2026-11-28 21:00' : '',
+      mail: i === 0 ? '문자안내' : i < 7 ? '발송완료' : '미발송', mailedAt: i < 7 ? '2026-11-28 21:01' : '', memo: i === 10 ? '친구 4명 같이 옴' : '' };
+  });
+  const logs = bookings.filter(b => DONE.includes(b.mail)).map(b => ({ at: b.mailedAt, id: b.id, to: b.email || b.phone, type: b.mail === '문자안내' ? '문자(수동)' : '확정', result: '성공', detail: `[${settings['행사명']}] 사전예매가 확정되었습니다` })).reverse();
+  let quota = 93;
+  const now = () => new Date().toLocaleString('sv-SE').slice(0, 16);
+  const find = id => bookings.find(b => b.id === id);
+  const send = (b, force) => {
+    if (b.pay !== '입금완료') throw new Error('입금완료 상태에서만 확정 메일을 보낼 수 있습니다.');
+    if (b.mail === '발송완료' && !force) return { skipped: true };
+    b.mail = '발송완료'; b.mailedAt = now(); quota--;
+    logs.unshift({ at: b.mailedAt, id: b.id, to: b.email, type: force ? '확정(재발송)' : '확정', result: '성공', detail: `[${settings['행사명']}] 사전예매가 확정되었습니다` });
+    return { sent: true };
+  };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  return {
+    _logs: logs,
+    apiGetData: () => clone({ settings, bookings, logs: logs.slice(0, 50), quota, now: now() }),
+    apiSetPayment: (id, status) => { const b = find(id); b.pay = status; b.paidAt = status === '입금완료' ? (b.paidAt || now()) : '';
+      let mail = null; if (status === '입금완료' && !DONE.includes(b.mail)) { if (!hasEmail(b)) mail = { noEmail: true }; else if (settings['입금확인시자동발송'] === 'Y') mail = send(b); }
+      return clone({ booking: b, mail }); },
+    apiSendConfirm: (id, force) => { const b = find(id); const mail = send(b, force); return clone({ booking: b, mail }); },
+    apiSendPending: () => { const w = bookings.filter(b => b.pay === '입금완료' && !DONE.includes(b.mail)); let ok = 0; w.filter(hasEmail).forEach(b => { send(b); ok++; }); return { ok, fails: [], noEmail: w.length - ok }; },
+    apiMarkManual: (id, done) => { const b = find(id); b.mail = done ? '문자안내' : '미발송'; b.mailedAt = done ? now() : '';
+      logs.unshift({ at: now(), id, to: b.phone, type: done ? '문자(수동)' : '문자(취소)', result: '성공', detail: '관리자가 직접 안내' }); return clone({ booking: b }); },
+    apiCheckin: (id, n) => { const b = find(id); if (b.pay !== '입금완료') throw new Error('입금 확인이 안 된 예매입니다.');
+      if (b.qty - b.entered < n) throw new Error('남은 입장 인원을 넘었어요.'); b.entered += n; b.enteredAt = now().slice(11); return clone({ booking: b }); },
+    apiUndoCheckin: id => { const b = find(id); b.entered = Math.max(0, b.entered - 1); if (!b.entered) b.enteredAt = ''; return clone({ booking: b }); },
+    apiSaveMemo: (id, memo) => { find(id).memo = memo; return true; },
+    apiSaveSettings: obj => { Object.assign(settings, obj); return clone(settings); },
+    apiRecalcUnpaid: () => { const p = Number(settings['사전예매가격']); let n = 0; bookings.forEach(b => { if (b.pay === '미입금' && b.amount !== b.qty * p) { b.amount = b.qty * p; n++; } }); return n; },
+  };
+})();
+
+if (!IS_GAS) { $('#demo').hidden = false; $('#mask').checked = true; }
+try { if (localStorage.getItem('tf-mask')) $('#mask').checked = true; } catch (e) {}
+function openTabFromHash(h) { const b = $$('nav button').find(x => x.dataset.tab === h); if (b) b.click(); }
+if (IS_GAS && google.script.url) google.script.url.getLocation(l => openTabFromHash(l.hash));
+else openTabFromHash(location.hash.slice(1));
+load();
+</script>
+</body>
+</html>
