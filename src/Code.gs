@@ -33,7 +33,6 @@ const DEFAULT_SETTINGS = [
   ['사전예매마감일', '2026-12-18', 'YYYY-MM-DD'],
   ['입금계좌', '', '예: 카카오뱅크 3333-00-0000000 (예금주)'],
   ['발신자이름', '노래매듭', '메일 보낸사람 표시 이름'],
-  ['관리자이메일', '', '쉼표로 구분. 비워두면 웹앱 배포 접근 설정으로만 제한'],
   ['입금확인시자동발송', 'Y', 'Y: 입금 체크 즉시 확정 메일 발송 / N: 수동 발송'],
   ['신청접수메일발송', 'N', 'Y: 폼 제출 직후 입금 안내 메일 발송'],
   ['확정메일제목', '[{행사명}] 사전예매가 확정되었습니다', '사용 가능 변수는 README 참고'],
@@ -69,10 +68,16 @@ function onOpen() {
     .addItem('③ 기존 응답 가져오기', 'importExistingResponses')
     .addSeparator()
     .addItem('폼 항목 매핑 확인', 'checkMapping')
+    .addSeparator()
+    .addItem('관리자 계정 추가 / 비밀번호 변경', 'addAccount')
+    .addItem('관리자 계정 목록', 'showAccounts')
+    .addItem('관리자 계정 삭제', 'removeAccount')
+    .addItem('모든 기기 로그아웃', 'logoutAll')
     .addToUi();
 }
 
 function setup() {
+  requireSheetUi_();
   const ss = SpreadsheetApp.getActive();
   const settings = ensureSheet_(ss, SHEETS.SETTINGS, ['항목', '값', '설명']);
   if (settings.getLastRow() < 2) {
@@ -100,6 +105,7 @@ function setup() {
 }
 
 function installTrigger() {
+  requireSheetUi_();
   const ss = SpreadsheetApp.getActive();
   ScriptApp.getProjectTriggers()
     .filter(t => t.getHandlerFunction() === 'onFormSubmitHandler')
@@ -107,6 +113,9 @@ function installTrigger() {
   ScriptApp.newTrigger('onFormSubmitHandler').forSpreadsheet(ss).onFormSubmit().create();
   ss.toast('폼 제출 시 자동으로 예매 시트에 등록됩니다.', 'CueOn', 6);
 }
+
+/** 스프레드시트 메뉴에서만 실행 (웹앱에서 호출하면 getUi()가 실패해 중단됨) */
+function requireSheetUi_() { SpreadsheetApp.getUi(); }
 
 function ensureSheet_(ss, name, headers) {
   let sh = ss.getSheetByName(name);
@@ -147,6 +156,7 @@ function saveSettings_(obj) {
 /* ───────────────────────── 폼 응답 → 예매 시트 ───────────────────────── */
 
 function onFormSubmitHandler(e) {
+  if (!e || !e.range) return; // 폼 제출 트리거에서만 실행
   const created = withLock_(() => syncResponses_());
   const s = getSettings_();
   if (yes_(s['신청접수메일발송'])) {
@@ -157,6 +167,7 @@ function onFormSubmitHandler(e) {
 }
 
 function importExistingResponses() {
+  requireSheetUi_();
   const created = withLock_(() => syncResponses_());
   SpreadsheetApp.getActive().toast(`${created.length}건을 새로 가져왔습니다. (이미 가져온 응답은 건너뜀)`, 'CueOn', 6);
 }
@@ -197,6 +208,7 @@ function mapColumns_(headers, s) {
 }
 
 function checkMapping() {
+  requireSheetUi_();
   const s = getSettings_();
   const sh = getResponseSheet_(s);
   const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
@@ -446,8 +458,8 @@ function entrySummary_() {
 }
 
 /** QR 스캔 시 예매 정보 조회 */
-function apiCheckinInfo(token) {
-  return api_(() => {
+function apiCheckinInfo(session, token) {
+  return api_(session, () => {
     const f = findByToken_(token);
     return { booking: f ? f.b : null, summary: entrySummary_(), event: getSettings_()['행사명'] };
   });
@@ -457,8 +469,8 @@ function apiCheckinInfo(token) {
  * 입장 처리. ref는 토큰(QR) 또는 예매ID(이름 검색), count는 이번에 들어오는 인원
  * 수량을 넘으면 거부 → 같은 QR 재사용·캡처 공유 방지
  */
-function apiCheckin(ref, count, byId) {
-  return api_(() => {
+function apiCheckin(session, ref, count, byId) {
+  return api_(session, () => {
     const f = byId ? findBooking_(ref) : findByToken_(ref);
     if (!f) throw new Error('유효하지 않은 티켓입니다.');
     const { sh, row, b } = f;
@@ -475,8 +487,8 @@ function apiCheckin(ref, count, byId) {
 }
 
 /** 입장 되돌리기 (잘못 누른 경우) */
-function apiUndoCheckin(id) {
-  return api_(() => {
+function apiUndoCheckin(session, id) {
+  return api_(session, () => {
     const { sh, row, b } = findBooking_(id);
     if (b.entered < 1) throw new Error('입장 기록이 없습니다.');
     sh.getRange(row, C.ENTERED, 1, 2).setValues([[b.entered - 1, b.entered - 1 ? new Date() : '']]);
@@ -485,21 +497,137 @@ function apiUndoCheckin(id) {
   });
 }
 
-function assertAdmin_() {
-  const admins = String(getSettings_()['관리자이메일'] || '')
-    .split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
-  if (!admins.length) return;
-  const me = (Session.getActiveUser().getEmail() || '').toLowerCase();
-  if (admins.indexOf(me) < 0) throw new Error('관리자 권한이 없습니다. (' + (me || '이메일 확인 불가') + ')');
+/* ───────────────────────── 로그인 (발급형 관리자 계정) ─────────────────────────
+ * 계정은 시트 메뉴 CueOn → 관리자 계정 추가 로만 만든다.
+ * 비밀번호는 솔트 + SHA-256 반복 해시로 스크립트 속성(PropertiesService)에 저장. 시트·GitHub에는 남지 않음.
+ * 로그인하면 랜덤 세션 토큰을 발급하고, 모든 api* 함수는 첫 인자로 이 토큰을 받아 확인한다.
+ */
+const SESSION_HOURS = 12;
+const LOGIN_MAX_FAILS = 5, LOGIN_LOCK_SEC = 600;
+const ACCT_PREFIX = 'acct:', SESS_PREFIX = 'sess:';
+const LOGIN_REQUIRED = 'LOGIN_REQUIRED';
+
+function props_() { return PropertiesService.getScriptProperties(); }
+function normId_(id) { return String(id || '').trim().toLowerCase(); }
+function hashPw_(pw, salt) {
+  let h = salt;
+  for (let i = 0; i < 300; i++) {
+    h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + ':' + pw, Utilities.Charset.UTF_8));
+  }
+  return h;
+}
+function getAccount_(id) { const v = props_().getProperty(ACCT_PREFIX + normId_(id)); return v ? JSON.parse(v) : null; }
+function listAccounts_() {
+  const all = props_().getProperties();
+  return Object.keys(all).filter(k => k.indexOf(ACCT_PREFIX) === 0)
+    .map(k => Object.assign({ id: k.slice(ACCT_PREFIX.length) }, JSON.parse(all[k])));
+}
+function saveAccount_(id, pw, role) {
+  const salt = newToken_();
+  props_().setProperty(ACCT_PREFIX + normId_(id), JSON.stringify({ salt, hash: hashPw_(pw, salt), role: role || 'admin', createdAt: fmtDate_(new Date()) }));
+}
+function dropSessions_(id) { // id 없으면 만료된 세션만 정리
+  const p = props_(), all = p.getProperties(), now = Date.now();
+  Object.keys(all).filter(k => k.indexOf(SESS_PREFIX) === 0).forEach(k => {
+    const v = JSON.parse(all[k]);
+    if ((id && v.id === normId_(id)) || v.exp < now) p.deleteProperty(k);
+  });
+}
+function getSession_(token) {
+  if (!token || !/^[a-f0-9]{64}$/.test(String(token))) return null;
+  const v = props_().getProperty(SESS_PREFIX + token);
+  if (!v) return null;
+  const s = JSON.parse(v);
+  if (s.exp < Date.now()) { props_().deleteProperty(SESS_PREFIX + token); return null; }
+  return s;
+}
+function requireSession_(token) {
+  const s = getSession_(token);
+  if (!s || !getAccount_(s.id)) throw new Error(LOGIN_REQUIRED);
+  return s;
 }
 
-function api_(fn) {
-  assertAdmin_();
+/** 로그인: 성공하면 세션 토큰 발급. 같은 아이디로 5번 틀리면 10분 잠금 */
+function apiLogin(id, pw) {
+  const uid = normId_(id);
+  if (!listAccounts_().length) throw new Error('아직 계정이 없어요. 스프레드시트 메뉴 CueOn → 관리자 계정 추가에서 먼저 만들어 주세요.');
+  const cache = CacheService.getScriptCache(), key = 'fail:' + uid;
+  const fails = Number(cache.get(key) || 0);
+  if (fails >= LOGIN_MAX_FAILS) throw new Error('로그인을 여러 번 틀려서 10분 동안 잠겼어요. 잠시 후 다시 시도해 주세요.');
+  const acct = getAccount_(uid);
+  if (!acct || hashPw_(String(pw || ''), acct.salt) !== acct.hash) {
+    cache.put(key, String(fails + 1), LOGIN_LOCK_SEC);
+    throw new Error('아이디 또는 비밀번호가 맞지 않아요.');
+  }
+  cache.remove(key);
+  dropSessions_(); // 만료 세션 정리
+  const token = newToken_() + newToken_();
+  const exp = Date.now() + SESSION_HOURS * 3600 * 1000;
+  props_().setProperty(SESS_PREFIX + token, JSON.stringify({ id: uid, role: acct.role, exp }));
+  return { token, id: uid, role: acct.role, exp };
+}
+function apiLogout(token) {
+  if (getSession_(token)) props_().deleteProperty(SESS_PREFIX + token);
+  return true;
+}
+/** 저장된 토큰이 아직 유효한지 확인 (화면 새로고침 시) */
+function apiWhoAmI(token) {
+  const s = getSession_(token);
+  return s && getAccount_(s.id) ? { id: s.id, role: s.role, exp: s.exp } : null;
+}
+
+function api_(session, fn) {
+  requireSession_(session);
   return withLock_(fn);
 }
 
-function apiGetData() {
-  return api_(() => {
+/* ── 시트 메뉴: 계정 관리 (스프레드시트 안에서만 동작) ── */
+function addAccount() {
+  const ui = SpreadsheetApp.getUi();
+  const r1 = ui.prompt('관리자 계정 추가', '아이디 (영문 소문자·숫자, 3~20자)', ui.ButtonSet.OK_CANCEL);
+  if (r1.getSelectedButton() !== ui.Button.OK) return;
+  const id = normId_(r1.getResponseText());
+  if (!/^[a-z0-9._-]{3,20}$/.test(id)) return ui.alert('아이디는 영문 소문자·숫자 3~20자로 입력해 주세요.');
+  if (getAccount_(id) && ui.alert(`"${id}" 계정이 이미 있어요. 비밀번호를 바꿀까요?`, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  const r2 = ui.prompt('비밀번호 설정', `"${id}"의 비밀번호 (8자 이상)\n입력한 글자가 화면에 보이니 주변을 확인해 주세요.`, ui.ButtonSet.OK_CANCEL);
+  if (r2.getSelectedButton() !== ui.Button.OK) return;
+  const pw = r2.getResponseText();
+  if (pw.length < 8) return ui.alert('비밀번호는 8자 이상이어야 해요.');
+  const r3 = ui.prompt('비밀번호 확인', '같은 비밀번호를 한 번 더 입력해 주세요.', ui.ButtonSet.OK_CANCEL);
+  if (r3.getSelectedButton() !== ui.Button.OK) return;
+  if (r3.getResponseText() !== pw) return ui.alert('두 비밀번호가 달라요. 다시 시도해 주세요.');
+  saveAccount_(id, pw, 'admin');
+  dropSessions_(id); // 비밀번호를 바꾸면 기존 로그인은 해제
+  ui.alert(`"${id}" 관리자 계정을 저장했어요.\n대시보드 주소에서 이 아이디와 비밀번호로 로그인하면 돼요.`);
+}
+function removeAccount() {
+  const ui = SpreadsheetApp.getUi();
+  const ids = listAccounts_().map(a => a.id);
+  if (!ids.length) return ui.alert('등록된 계정이 없어요.');
+  const r = ui.prompt('관리자 계정 삭제', '삭제할 아이디를 입력하세요.\n현재 계정: ' + ids.join(', '), ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const id = normId_(r.getResponseText());
+  if (!getAccount_(id)) return ui.alert(`"${id}" 계정이 없어요.`);
+  props_().deleteProperty(ACCT_PREFIX + id);
+  dropSessions_(id);
+  ui.alert(`"${id}" 계정을 삭제했어요. 이 계정의 로그인도 모두 해제됐어요.`);
+}
+function showAccounts() {
+  const list = listAccounts_();
+  SpreadsheetApp.getUi().alert('관리자 계정\n\n' + (list.length
+    ? list.map(a => `${a.id} (만든 날 ${a.createdAt})`).join('\n')
+    : '아직 없어요. CueOn → 관리자 계정 추가에서 만들어 주세요.'));
+}
+function logoutAll() {
+  const ui = SpreadsheetApp.getUi();
+  if (ui.alert('모든 기기의 로그인을 해제할까요?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  const p = props_(), all = p.getProperties();
+  Object.keys(all).filter(k => k.indexOf(SESS_PREFIX) === 0).forEach(k => p.deleteProperty(k));
+  ui.alert('모든 로그인을 해제했어요. 다시 로그인해야 대시보드를 쓸 수 있어요.');
+}
+
+function apiGetData(session) {
+  return api_(session, () => {
     syncResponses_(); // 트리거가 놓친 응답도 대시보드 열 때 보충
     const s = getSettings_();
     const list = readBookings_();
@@ -509,8 +637,8 @@ function apiGetData() {
 }
 
 /** 입금 상태 변경. 입금완료 + 자동발송 Y면 확정 메일까지 처리 */
-function apiSetPayment(id, status) {
-  return api_(() => {
+function apiSetPayment(session, id, status) {
+  return api_(session, () => {
     if ([PAY.UNPAID, PAY.PAID, PAY.CANCELED].indexOf(status) < 0) throw new Error('잘못된 상태값');
     const { sh, row, b } = findBooking_(id);
     const prevPaidAt = sh.getRange(row, C.PAID_AT).getValue();
@@ -526,16 +654,16 @@ function apiSetPayment(id, status) {
   });
 }
 
-function apiSendConfirm(id, force) {
-  return api_(() => {
+function apiSendConfirm(session, id, force) {
+  return api_(session, () => {
     const result = sendMail_(id, 'CONFIRM', { force: !!force });
     return { booking: findBooking_(id).b, mail: result };
   });
 }
 
 /** 입금완료인데 아직 확정 메일을 못 받은 사람 전체 발송 */
-function apiSendPending() {
-  return api_(() => {
+function apiSendPending(session) {
+  return api_(session, () => {
     const waiting = readBookings_().filter(b => b.pay === PAY.PAID && DONE_MAIL.indexOf(b.mail) < 0);
     const targets = waiting.filter(b => validEmail_(b.email));
     let ok = 0; const fails = [];
@@ -547,8 +675,8 @@ function apiSendPending() {
 }
 
 /** 이메일이 없는 예매자: 관리자가 문자/카톡으로 직접 안내한 뒤 완료 표시 */
-function apiMarkManual(id, done) {
-  return api_(() => {
+function apiMarkManual(session, id, done) {
+  return api_(session, () => {
     const { sh, row, b } = findBooking_(id);
     if (b.pay !== PAY.PAID) throw new Error('입금완료 상태에서만 안내 완료 처리할 수 있습니다.');
     sh.getRange(row, C.MAIL, 1, 2).setValues([done ? [MAIL.MANUAL, new Date()] : [MAIL.NONE, '']]);
@@ -557,16 +685,16 @@ function apiMarkManual(id, done) {
   });
 }
 
-function apiSaveMemo(id, memo) {
-  return api_(() => {
+function apiSaveMemo(session, id, memo) {
+  return api_(session, () => {
     const { sh, row } = findBooking_(id);
     sh.getRange(row, C.MEMO).setValue(String(memo).slice(0, 500));
     return true;
   });
 }
 
-function apiSaveSettings(obj) {
-  return api_(() => {
+function apiSaveSettings(session, obj) {
+  return api_(session, () => {
     const allowed = DEFAULT_SETTINGS.map(r => r[0]);
     const clean = {};
     Object.keys(obj).filter(k => allowed.indexOf(k) >= 0).forEach(k => clean[k] = obj[k]);
@@ -576,8 +704,8 @@ function apiSaveSettings(obj) {
 }
 
 /** 가격 변경 후 미입금 건 금액 재계산 (입금완료 건은 건드리지 않음) */
-function apiRecalcUnpaid() {
-  return api_(() => {
+function apiRecalcUnpaid(session) {
+  return api_(session, () => {
     const price = toNum_(getSettings_()['사전예매가격']);
     const sh = SpreadsheetApp.getActive().getSheetByName(SHEETS.BOOKINGS);
     let n = 0;

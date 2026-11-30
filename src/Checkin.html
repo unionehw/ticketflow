@@ -12,7 +12,7 @@
  * built: the project · redesign: restyle */
   :root{
     --brand:#4F5BF5; --go:#0FA968; --hold:#D9690B; --stop:#E5383B;
-    --ink:#191F28; --sub:#4E5968; --line:#E5E8EB; --track:#E5E8EB;
+    --ink:#191F28; --sub:#4E5968; --line:#E5E8EB; --track:#E5E8EB; --fill:#F2F4F6;
     --paper:#FFFFFF; --on-stage:#FFFFFF; --on-stage-soft:rgba(255,255,255,.88); --on-stage-line:rgba(255,255,255,.6);
     --header-tint:transparent; --press:rgba(0,0,0,.12);
     --disabled-bg:rgba(255,255,255,.5); --disabled-ink:#191F28;
@@ -59,6 +59,13 @@
   .secondary{background:transparent;color:var(--on-stage);border:2px solid var(--on-stage-line)}
   .link{background:none;color:var(--on-stage);font-size:15px;font-weight:600;padding:8px;text-decoration:underline;text-underline-offset:3px}
   button:disabled,button:disabled:active{background:var(--disabled-bg);color:var(--disabled-ink);border-color:transparent;box-shadow:none;cursor:not-allowed;transform:none}
+  .login{display:flex;flex-direction:column;gap:12px}
+  .login label{display:flex;flex-direction:column;gap:8px;font-size:14px;font-weight:500;color:var(--sub)}
+  .login input{font:inherit;font-size:17px;border:0;border-radius:12px;padding:12px 16px;background:var(--fill);color:var(--ink)}
+  .login input:focus{outline:2px solid var(--brand)}
+  .login .err{margin:0;color:var(--stop);font-size:14px;font-weight:500}
+  .login .err:empty{display:none}
+  .login button{background:var(--brand);color:var(--on-stage);padding:16px;font-size:17px}
   .foot{color:var(--on-stage-soft);font-size:14px;text-align:center;line-height:1.6;padding:0 20px 28px}
   .foot a{color:var(--on-stage);font-weight:600}
   @media (prefers-reduced-motion:reduce){body,button{transition:none}}
@@ -74,6 +81,13 @@
     <div class="progress"><b id="i-in">0</b><span id="i-of">/ 0명 입장</span></div>
     <div class="dots" id="i-dots"></div>
   </div>
+  <form class="card login" id="login" hidden novalidate>
+    <div class="name">스태프 로그인</div>
+    <label>아이디<input id="lg-id" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label>비밀번호<input id="lg-pw" type="password" autocomplete="current-password"></label>
+    <p class="err" id="lg-err" role="alert"></p>
+    <button type="submit" id="lg-btn">로그인하고 확인</button>
+  </form>
   <div class="btns" id="btns" hidden>
     <button class="primary" id="b-all"></button>
     <button class="secondary" id="b-one">1명만 입장</button>
@@ -91,10 +105,21 @@ const TOKEN = RAW.indexOf('<' + '?') === 0 ? (location.hash.slice(1) || 'demo-ok
 const $ = s => document.querySelector(s);
 let B = null;
 
-const call = (fn, ...a) => new Promise((res, rej) => {
+/* 관리자 화면과 같은 로그인 세션을 씀 (한 번 로그인하면 12시간 유지) */
+const SESSION_KEY = 'cueon-session';
+let SESSION = (() => { try { return localStorage.getItem(SESSION_KEY) || ''; } catch (e) { return ''; } })();
+const setSess = t => { SESSION = t; try { t ? localStorage.setItem(SESSION_KEY, t) : localStorage.removeItem(SESSION_KEY); } catch (e) {} };
+const rawCall = (fn, ...a) => new Promise((res, rej) => {
   if (!IS_GAS) { try { setTimeout(() => res(Mock[fn](...a)), 200); } catch (e) { rej(e); } return; }
   google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...a);
 });
+const call = (fn, ...a) => IS_GAS ? rawCall(fn, SESSION, ...a) : rawCall(fn, ...a);
+const needsLogin = e => String((e && e.message) || e).indexOf('LOGIN_REQUIRED') >= 0;
+function showLogin(msg) {
+  setSess(''); $('#info').hidden = true; $('#btns').hidden = true; $('#login').hidden = false;
+  setStatus('wait', '로그인이 필요해요', msg || '이 폰에서 처음 확인하는 거라 한 번만 로그인해 주세요.');
+  $('#lg-id').focus();
+}
 const msgOf = e => (e && e.message) || String(e);
 
 function setStatus(kind, big, msg) {
@@ -127,19 +152,29 @@ function render(justEntered) {
 async function checkin(n) {
   ['#b-all', '#b-one'].forEach(s => $(s).disabled = true);
   try { const r = await call('apiCheckin', TOKEN, n, false); B = r.booking; setCount(r.summary); render(true); }
-  catch (e) { setStatus('bad', '처리 안 됨', msgOf(e)); load(); }
+  catch (e) { if (needsLogin(e)) return showLogin('로그인이 만료됐어요. 다시 로그인해 주세요.'); setStatus('bad', '처리 안 됨', msgOf(e)); load(); }
   finally { ['#b-all', '#b-one'].forEach(s => $(s).disabled = false); }
 }
 async function load() {
+  if (IS_GAS && !SESSION) return showLogin();
   try { const r = await call('apiCheckinInfo', TOKEN); B = r.booking; setCount(r.summary); render(false); }
-  catch (e) { setStatus('bad', '확인 실패', msgOf(e)); }
+  catch (e) { if (needsLogin(e)) return showLogin('로그인이 만료됐어요. 다시 로그인해 주세요.'); setStatus('bad', '확인 실패', msgOf(e)); }
 }
 
 $('#b-all').onclick = () => checkin(B.qty - B.entered);
 $('#b-one').onclick = () => checkin(1);
 $('#b-undo').onclick = async () => {
   try { const r = await call('apiUndoCheckin', B.id); B = r.booking; setCount(r.summary); render(false); setStatus('wait', '되돌렸어요', '입장 1명을 취소했어요.'); }
-  catch (e) { setStatus('bad', '되돌리기 실패', msgOf(e)); }
+  catch (e) { if (needsLogin(e)) return showLogin(); setStatus('bad', '되돌리기 실패', msgOf(e)); }
+};
+$('#login').onsubmit = async e => {
+  e.preventDefault();
+  const id = $('#lg-id').value.trim(), pw = $('#lg-pw').value;
+  if (!id || !pw) { $('#lg-err').textContent = '아이디와 비밀번호를 입력해 주세요.'; return; }
+  $('#lg-btn').disabled = true; $('#lg-err').textContent = '';
+  try { const r = await rawCall('apiLogin', id, pw); setSess(r.token); $('#login').hidden = true; $('#lg-pw').value = ''; setStatus('wait', '확인 중…'); await load(); }
+  catch (err) { $('#lg-err').textContent = msgOf(err); $('#lg-pw').value = ''; }
+  finally { $('#lg-btn').disabled = false; }
 };
 if (DASH && DASH.indexOf('<' + '?') !== 0) $('#dash').href = DASH + '#checkin';
 else if (!IS_GAS) $('#dash').href = 'index.html#checkin';
