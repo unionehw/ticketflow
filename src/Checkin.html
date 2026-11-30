@@ -3,54 +3,73 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="공연장 입구에서 스태프가 입장 QR을 확인하는 화면">
 <title>입장 체크</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <style>
-  :root{--navy:#141833;--go:#18A058;--hold:#E07B00;--stop:#E5383B;--bolt:#FFD60A;--ink:#141833;--sub:#5F6478;--line:#DDE0EA;
-    --display:"Black Han Sans","IBM Plex Sans KR",sans-serif;--bg:var(--navy);--cut:72px}
+/* Hallmark · checked: 2026-11-30 · genre: modern-minimal (inferred) · shape: app screen
+ * floor: 0 FAIL · fixed: 48 (tokens), 34, 39a, 26b, 24b, F6, F23 · structural: none printed
+ * built: the project · redesign: polish */
+  :root{
+    --navy:#141833; --go:#18A058; --hold:#E07B00; --stop:#E5383B; --bolt:#FFD60A;
+    --ink:#141833; --sub:#5F6478; --line:#DDE0EA; --track:#E7E9F0;
+    --paper:#FFFFFF; --on-stage:#FFFFFF; --on-stage-soft:rgba(255,255,255,.84); --on-stage-line:rgba(255,255,255,.72);
+    --header-tint:rgba(0,0,0,.16); --press:rgba(0,0,0,.18);
+    --disabled-bg:rgba(255,255,255,.4); --disabled-ink:#141833;
+    --mask-clear:#0000; --mask-solid:#000;
+    --font-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
+    --font-display:"Black Han Sans","IBM Plex Sans KR",sans-serif;
+    --display:var(--font-display);
+    --stage-bg:var(--navy); --cut:72px;
+  }
   *{box-sizing:border-box}
+  html,body{overflow-x:clip}
   [hidden]{display:none!important}
-  body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:#fff;transition:background .2s;
-    font-family:"IBM Plex Sans KR","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-  body:has(.status.ok){--bg:var(--go)}
-  body:has(.status.warn){--bg:var(--hold)}
-  body:has(.status.bad){--bg:var(--stop)}
+  body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--stage-bg);color:var(--on-stage);
+    transition:background-color .2s;font-family:var(--font-body);-webkit-font-smoothing:antialiased}
+  body:has(.status.ok){--stage-bg:var(--go)}
+  body:has(.status.warn){--stage-bg:var(--hold)}
+  body:has(.status.bad){--stage-bg:var(--stop)}
   :focus-visible{outline:3px solid var(--bolt);outline-offset:3px}
-  header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;font-size:14px;background:rgba(0,0,0,.16)}
-  header b{font-family:var(--display);font-weight:400;font-size:18px;letter-spacing:.01em}
+  header{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;font-size:14px;background:var(--header-tint)}
+  header b{font-family:var(--font-display);font-weight:400;font-size:18px;letter-spacing:.01em}
   header b span{color:var(--bolt)}
   #count{font-variant-numeric:tabular-nums;font-weight:600}
-  .stage{flex:1;display:flex;flex-direction:column;padding:12px 18px 18px;gap:16px;max-width:520px;width:100%;margin:0 auto}
+  .stage{flex:1;display:flex;flex-direction:column;padding:12px 20px 20px;gap:16px;max-width:520px;width:100%;margin:0 auto}
   .status{padding:28px 4px 8px;text-align:center}
-  .status .big{font-family:var(--display);font-size:clamp(46px,15vw,84px);line-height:1.05;letter-spacing:.01em;word-break:keep-all}
-  .status .msg{font-size:16px;line-height:1.5;margin-top:10px;opacity:.95;word-break:keep-all}
+  .status .big{font-family:var(--font-display);font-size:clamp(46px,15vw,84px);line-height:1.05;letter-spacing:.01em;word-break:keep-all;
+    text-wrap:balance;font-variant-numeric:tabular-nums}
+  .status .msg{font-size:16px;line-height:1.5;margin-top:12px;color:var(--on-stage-soft);word-break:keep-all}
   .status .msg:empty{display:none}
   /* 이름 카드 = 절취선이 있는 티켓 */
-  .card{position:relative;background:#fff;color:var(--ink);border-radius:16px;padding:20px 22px 22px;
-    -webkit-mask:radial-gradient(circle 13px at 0 var(--cut),#0000 97%,#000) left/51% 100% no-repeat,
-                 radial-gradient(circle 13px at 100% var(--cut),#0000 97%,#000) right/51% 100% no-repeat;
-            mask:radial-gradient(circle 13px at 0 var(--cut),#0000 97%,#000) left/51% 100% no-repeat,
-                 radial-gradient(circle 13px at 100% var(--cut),#0000 97%,#000) right/51% 100% no-repeat}
-  .card::after{content:"";position:absolute;left:22px;right:22px;top:var(--cut);border-top:2px dashed var(--line)}
-  .name{font-family:var(--display);font-size:30px;line-height:1.1;min-height:33px;letter-spacing:.01em;word-break:keep-all}
-  .meta{color:var(--sub);font-size:14px;margin-top:38px;font-variant-numeric:tabular-nums}
-  .progress{display:flex;align-items:baseline;gap:6px;margin-top:12px}
-  .progress b{font-family:var(--display);font-weight:400;font-size:40px;font-variant-numeric:tabular-nums}
+  .card{position:relative;background:var(--paper);color:var(--ink);border-radius:16px;padding:20px 24px 24px;
+    -webkit-mask:radial-gradient(circle 13px at 0 var(--cut),var(--mask-clear) 97%,var(--mask-solid)) left/51% 100% no-repeat,
+                 radial-gradient(circle 13px at 100% var(--cut),var(--mask-clear) 97%,var(--mask-solid)) right/51% 100% no-repeat;
+            mask:radial-gradient(circle 13px at 0 var(--cut),var(--mask-clear) 97%,var(--mask-solid)) left/51% 100% no-repeat,
+                 radial-gradient(circle 13px at 100% var(--cut),var(--mask-clear) 97%,var(--mask-solid)) right/51% 100% no-repeat}
+  .card::after{content:"";position:absolute;left:24px;right:24px;top:var(--cut);border-top:2px dashed var(--line)}
+  .name{font-family:var(--font-display);font-size:30px;line-height:1.1;min-height:32px;letter-spacing:.01em;word-break:keep-all}
+  .meta{color:var(--sub);font-size:14px;margin-top:40px;font-variant-numeric:tabular-nums}
+  .progress{display:flex;align-items:baseline;gap:8px;margin-top:12px}
+  .progress b{font-family:var(--font-display);font-weight:400;font-size:40px;font-variant-numeric:tabular-nums}
   .progress span{color:var(--sub)}
-  .dots{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-  .dots i{width:22px;height:22px;border-radius:50%;background:#E7E9F0}
+  .dots{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .dots i{width:24px;height:24px;border-radius:50%;background:var(--track)}
   .dots i.on{background:var(--go)}
   .card:has(.dots i:only-child) :is(.progress,.dots){display:none} /* 1인 1매면 인원 표시 생략 */
-  .btns{display:grid;gap:10px}
-  button{font:inherit;border:0;border-radius:14px;padding:19px;font-size:19px;font-weight:700;cursor:pointer}
-  .primary{background:#fff;color:var(--ink);box-shadow:0 2px 0 rgba(0,0,0,.18)}
-  .secondary{background:transparent;color:#fff;border:2px solid rgba(255,255,255,.7)}
-  .link{background:none;color:#fff;font-size:15px;font-weight:600;padding:8px;text-decoration:underline;text-underline-offset:3px}
-  button:disabled{opacity:.5}
-  .foot{color:rgba(255,255,255,.82);font-size:13px;text-align:center;line-height:1.6;padding:0 16px 22px}
-  .foot a{color:#fff;font-weight:600}
-  @media (prefers-reduced-motion:reduce){body{transition:none}}
+  .btns{display:grid;gap:12px}
+  /* 버튼: 기본 · active · focus · disabled */
+  button{font:inherit;border:0;border-radius:16px;padding:20px;font-size:19px;font-weight:700;cursor:pointer;transition:transform .12s ease}
+  button:active{transform:translateY(2px)}
+  .primary{background:var(--paper);color:var(--ink);box-shadow:0 2px 0 var(--press)}
+  .primary:active{box-shadow:none}
+  .secondary{background:transparent;color:var(--on-stage);border:2px solid var(--on-stage-line)}
+  .link{background:none;color:var(--on-stage);font-size:15px;font-weight:600;padding:8px;text-decoration:underline;text-underline-offset:3px}
+  button:disabled,button:disabled:active{background:var(--disabled-bg);color:var(--disabled-ink);border-color:transparent;box-shadow:none;cursor:not-allowed;transform:none}
+  .foot{color:var(--on-stage-soft);font-size:13px;text-align:center;line-height:1.6;padding:0 16px 24px}
+  .foot a{color:var(--on-stage);font-weight:600}
+  @media (prefers-reduced-motion:reduce){body,button{transition:none}}
 </style>
 </head>
 <body data-token="<?= token ?>" data-dash="<?= dashUrl ?>">
@@ -69,7 +88,7 @@
     <button class="link" id="b-undo" hidden>방금 입장 되돌리기</button>
   </div>
 </div>
-<div class="foot">다음 관객은 폰 기본 카메라로 QR을 찍어주세요.<br>QR이 없는 관객은 <a id="dash" href="#" target="_top">대시보드 → 입장 체크</a>에서 이름으로 찾으면 돼요.</div>
+<div class="foot">다음 관객은 폰 기본 카메라로 QR을 찍어주세요.<br>QR이 없는 관객은 대시보드의 <a id="dash" href="#" target="_top">입장 체크 탭</a>에서 이름으로 찾으면 돼요.</div>
 
 <script>
 {
@@ -97,7 +116,7 @@ function render(justEntered) {
   $('#info').hidden = !b; $('#btns').hidden = true;
   if (!b) return setStatus('bad', '유효하지 않은 티켓', '등록되지 않은 QR이에요. 이름으로 다시 찾아주세요.');
   $('#i-name').textContent = b.name;
-  $('#i-meta').textContent = `${b.id} · ${b.qty}매` + (b.companion ? ` · 동행: ${b.companion}` : '');
+  $('#i-meta').textContent = `예매번호 ${b.id}` + (b.qty > 1 ? `, ${b.qty}매` : '') + (b.companion ? `, 동행 ${b.companion}` : '');
   $('#i-in').textContent = b.entered; $('#i-of').textContent = `/ ${b.qty}명 입장`;
   $('#i-dots').innerHTML = Array.from({ length: b.qty }, (_, i) => `<i class="${i < b.entered ? 'on' : ''}"></i>`).join('');
   const left = b.qty - b.entered;
