@@ -170,8 +170,25 @@
   .ticket .t-bottom{padding:16px 20px 20px;text-align:center}
   .ticket .t-who{font-size:18px;font-weight:800;margin-top:10px}
 
-  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--navy);color:#fff;padding:11px 18px;border-radius:10px;transition:.25s;z-index:9;max-width:90vw}
-  #toast.on{opacity:1;transform:translateX(-50%)}
+  /* 처리 중 · 폰 카드 · 일괄 선택 */
+  .busy{display:inline-block;color:var(--cobalt);font-size:12px;font-weight:600;white-space:nowrap}
+  .cards{display:none;flex-direction:column;gap:10px}
+  .pcard{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;align-items:center;gap:12px}
+  .pcard .info{flex:1;min-width:0}
+  .pcard .info b{display:block;font-size:16px}
+  .pcard .info span{font-size:13px;color:var(--sub)}
+  .pcard .amt{font-weight:700;margin-top:4px;display:flex;gap:8px;align-items:center}
+  .btn.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .bulkbar{position:sticky;bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--navy);color:#fff;border-radius:12px;padding:12px 16px;box-shadow:0 6px 20px rgba(20,24,51,.25)}
+  .bulkbar .grow{flex:1;min-width:180px}
+  .bulkbar .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}
+  .modal .body{margin:10px 0 18px;line-height:1.6}
+  .modal .warn{background:var(--warn-soft);color:#5C3D00;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
+  .modal ul{margin:8px 0;padding-left:18px;max-height:200px;overflow:auto}
+
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--navy);color:#fff;padding:11px 18px;border-radius:10px;transition:.25s;z-index:11;max-width:90vw;pointer-events:none}
+  #toast.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
+  #toast button{all:unset;cursor:pointer;margin-left:14px;font-weight:700;color:var(--bolt);text-decoration:underline;text-underline-offset:3px}
   #toast.err{background:var(--bad)}
   .loading{position:fixed;inset:0;display:grid;place-items:center;background:rgba(242,243,247,.85);z-index:8;font-weight:600;color:var(--sub)}
   .demo{background:var(--bolt);color:var(--navy);font-weight:600;font-size:12.5px;padding:8px 32px}
@@ -188,6 +205,16 @@
     .hide-m{display:none}
     .hero .n{font-size:48px}
     aside.preview{position:static}
+    /* 폰: 터치 영역 44px, 미입금은 카드로 */
+    .unpaid-tbl{display:none}
+    .cards{display:flex}
+    .btn{min-height:44px;padding:10px 14px;font-size:14px}
+    .btn.sm{min-height:40px;padding:8px 12px;font-size:13px}
+    td.act .btn{margin:4px 0 4px 6px}
+    .chk{width:28px;height:28px}
+    .seg button{padding:12px 14px}
+    nav button{padding:12px 14px}
+    .switch{min-height:44px}
   }
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -239,7 +266,8 @@
     </div>
     <div class="card">
       <div class="head"><h2 id="unpaid-title">미입금</h2><span class="hint" id="unpaid-hint"></span></div>
-      <div class="tbl-wrap"><table id="unpaid-table"></table></div>
+      <div class="tbl-wrap unpaid-tbl"><table id="unpaid-table"></table></div>
+      <div class="cards" id="unpaid-cards"></div>
     </div>
   </section>
 
@@ -257,10 +285,16 @@
         <button data-f="mailwait">안내 대기</button>
         <button data-f="취소">취소</button>
       </div>
+      <button class="btn ghost" id="bulk-toggle">여러 명 입금 확인</button>
       <button class="btn ghost" id="export">CSV 내려받기</button>
     </div>
     <div class="card tbl"><div class="tbl-wrap"><table id="main-table"></table></div></div>
-    <p class="note">입금 칸을 체크하면 확정 메일이 바로 나가요. 이메일이 없는 예매자는 문자 문구를 복사할 수 있는 창이 열려요.</p>
+    <div class="bulkbar" id="bulkbar" hidden>
+      <span class="grow" id="bulk-info" aria-live="polite"></span>
+      <button class="btn ghost sm" id="bulk-clear">선택 끝내기</button>
+      <button class="btn accent" id="bulk-go">입금 확인</button>
+    </div>
+    <p class="note">입금 칸을 체크하면 확인 창이 뜨고, 확인하면 확정 메일이 나가요. 이메일이 없는 예매자는 문자 문구를 복사할 수 있는 창이 열려요. 입금이 몰렸을 땐 "여러 명 입금 확인"으로 골라서 한 번에 처리할 수 있어요.</p>
   </section>
 
   <!-- 입장 체크 -->
@@ -356,6 +390,14 @@
     <button class="btn accent" id="sms-done">안내 완료</button>
   </div>
 </div></div>
+<div class="modal" id="confirm" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="cf-title">
+  <h3 id="cf-title"></h3>
+  <div class="body" id="cf-body"></div>
+  <div class="acts">
+    <button class="btn ghost" id="cf-no">닫기</button>
+    <button class="btn accent" id="cf-ok"></button>
+  </div>
+</div></div>
 <div id="toast" role="status"></div>
 <div class="loading" id="loading">불러오는 중…</div>
 
@@ -386,14 +428,38 @@ const mdTime = s => { const d = toDate(s); return d ? `${mdDate(s)} ${String(s).
 const daysSince = s => { const d = toDate(s); if (!d) return null;
   return Math.round((new Date(new Date().toDateString()) - new Date(d.toDateString())) / 864e5); };
 
-function toast(msg, err) {
-  const t = $('#toast'); t.textContent = msg; t.className = 'on' + (err ? ' err' : '');
-  clearTimeout(t._t); t._t = setTimeout(() => t.className = '', err ? 5000 : 2600);
+/** action: { label, fn } → 토스트 안에 버튼 (예: 되돌리기) */
+function toast(msg, err, action) {
+  const t = $('#toast'); t.textContent = msg;
+  if (action) { const b = document.createElement('button'); b.textContent = action.label;
+    b.onclick = () => { t.className = ''; action.fn(); }; t.appendChild(b); }
+  t.className = 'on' + (err ? ' err' : '');
+  clearTimeout(t._t); t._t = setTimeout(() => t.className = '', action ? 6000 : err ? 5000 : 2600);
 }
-const ask = msg => !IS_GAS || confirm(msg); // 미리보기(샌드박스)에선 확인창 생략
+/** 되돌릴 수 없는 동작 전 확인 창. 대상 이름과 결과를 구체적으로 보여줌 */
+function confirmBox({ title, html, ok }) {
+  return new Promise(res => {
+    const box = $('#confirm'), prevFocus = document.activeElement;
+    $('#cf-title').textContent = title; $('#cf-body').innerHTML = html; $('#cf-ok').textContent = ok;
+    box.hidden = false; $('#cf-ok').focus();
+    const done = v => { box.hidden = true; document.removeEventListener('keydown', key); if (prevFocus && prevFocus.focus) prevFocus.focus(); res(v); };
+    const key = e => { if (e.key === 'Escape') done(false); };
+    document.addEventListener('keydown', key);
+    $('#cf-ok').onclick = () => done(true); $('#cf-no').onclick = () => done(false);
+  });
+}
 const hasEmail = b => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(b.email || '').trim());
 const DONE = ['발송완료', '문자안내'];
 const errMsg = e => (e && e.message) || String(e);
+const willMail = b => yes(DATA.settings['입금확인시자동발송']) && hasEmail(b) && !DONE.includes(b.mail);
+const mailNote = b => DONE.includes(b.mail) ? ''
+  : !hasEmail(b) ? '이메일이 없어서 메일 대신 문자 안내 창이 열려요.'
+  : willMail(b) ? '확정 메일과 입장 QR이 바로 나가요. 보낸 메일은 취소할 수 없어요.'
+  : '자동 발송이 꺼져 있어서 메일은 나가지 않아요.';
+/* 처리 중인 예매: id → 표시 문구 */
+const BUSY = new Map();
+const busyTag = id => `<span class="busy" aria-live="polite">${BUSY.get(id)}</span>`;
+function setBusy(id, label) { label ? BUSY.set(id, label) : BUSY.delete(id); renderDash(); renderList(); }
 
 async function load() {
   $('#loading').hidden = false;
@@ -469,14 +535,21 @@ function renderDash() {
 
   const unpaid = DATA.bookings.filter(b => b.pay === '미입금');
   $('#unpaid-title').textContent = `미입금 ${unpaid.length}명`;
-  $('#unpaid-hint').textContent = unpaid.length ? '통장 내역의 입금자명과 대조해서 체크하세요. 체크하면 확정 메일이 바로 나가요.' : '';
+  $('#unpaid-hint').textContent = unpaid.length ? '통장 내역의 입금자명과 대조해서 입금 확인을 눌러주세요. 확인 창에서 한 번 더 확인하면 확정 메일이 나가요.' : '';
   $('#unpaid-table').innerHTML = unpaid.length ? `<tr><th>입금 확인</th><th>입금자명</th><th>예매자</th><th class="num">금액</th><th class="hide-m">신청일</th><th>경과</th></tr>` +
     unpaid.map(b => { const n = daysSince(b.createdAt);
       const age = n == null ? '' : `<span class="tag ${n >= 7 ? 't-bad' : n >= 4 ? 't-wait' : 't-mute'}">${n <= 0 ? '오늘' : n + '일째'}</span>`;
-      return `<tr><td><input type="checkbox" class="chk" aria-label="${esc(b.name)} 입금 확인" onchange="setPay('${b.id}', this.checked ? '입금완료' : '미입금', this)"></td>
+      return `<tr><td>${BUSY.has(b.id) ? busyTag(b.id) : `<input type="checkbox" class="chk" aria-label="${esc(b.name)} 입금 확인" onchange="setPay('${b.id}', this.checked ? '입금완료' : '미입금', this)">`}</td>
       <td><b>${esc(mName(b.depositor))}</b></td><td>${esc(mName(b.name))}</td><td class="num">${won(b.amount)}원</td>
       <td class="when hide-m">${n === 0 ? '오늘' : esc(mdDate(b.createdAt))}</td><td>${age}</td></tr>`; }).join('')
     : '<tr><td class="empty">미입금자가 없어요. 모두 입금을 마쳤어요.</td></tr>';
+  // 폰에서는 카드로 (입금자명 크게, 버튼 크게)
+  $('#unpaid-cards').innerHTML = unpaid.length ? unpaid.map(b => { const n = daysSince(b.createdAt);
+    const age = n == null ? '' : `<span class="tag ${n >= 7 ? 't-bad' : n >= 4 ? 't-wait' : 't-mute'}">${n <= 0 ? '오늘' : n + '일째'}</span>`;
+    return `<div class="pcard"><div class="info"><b>${esc(mName(b.depositor))}</b><span>예매자 ${esc(mName(b.name))}, ${n === 0 ? '오늘' : esc(mdDate(b.createdAt))} 신청</span>
+      <div class="amt">${won(b.amount)}원 ${age}</div></div>
+      ${BUSY.has(b.id) ? busyTag(b.id) : `<button class="btn accent" onclick="setPay('${b.id}', '입금완료')">입금 확인</button>`}</div>`; }).join('')
+    : '<p class="empty" style="margin:0">미입금자가 없어요. 모두 입금을 마쳤어요.</p>';
 }
 
 const dupKeys = b => [String(b.email || '').trim().toLowerCase(), String(b.phone || '').replace(/\D/g, '')].filter(Boolean);
@@ -487,25 +560,42 @@ function dupSet() {
 function goFilter(f) { $$('nav button')[1].click(); $$('#filter button').find(x => x.dataset.f === f).click(); }
 const FILTER_LABEL = { all: '전체', '미입금': '미입금', '입금완료': '입금 완료', mailwait: '안내 대기', '취소': '취소' };
 const inFilter = (b, f) => f === 'all' ? true : f === 'mailwait' ? b.pay === '입금완료' && !DONE.includes(b.mail) : b.pay === f;
+/* 여러 명 입금 확인: 선택 모드에서만 미입금 행을 고를 수 있음 */
+let BULK = false; const SEL = new Set();
+function firstCell(b) {
+  if (BULK) return b.pay === '미입금' && !BUSY.has(b.id)
+    ? `<input type="checkbox" class="chk" aria-label="${esc(b.id)} 선택" ${SEL.has(b.id) ? 'checked' : ''} onchange="toggleSel('${b.id}', this.checked)">` : '';
+  return `<input type="checkbox" class="chk" aria-label="${esc(b.id)} 입금" ${b.pay === '입금완료' ? 'checked' : ''} ${b.pay === '취소' || BUSY.has(b.id) ? 'disabled' : ''}
+        onchange="setPay('${b.id}', this.checked ? '입금완료' : '미입금', this)">`;
+}
+function toggleSel(id, on) { on ? SEL.add(id) : SEL.delete(id); renderBulkbar(); }
+function renderBulkbar() {
+  const t = $('#bulk-toggle'); t.textContent = BULK ? '선택 끝내기' : '여러 명 입금 확인'; t.classList.toggle('on', BULK);
+  $('#bulkbar').hidden = !BULK;
+  const list = [...SEL].map(id => DATA.bookings.find(b => b.id === id)).filter(Boolean);
+  $('#bulk-info').textContent = list.length ? `${list.length}명 선택, 합계 ${won(list.reduce((a, b) => a + (b.amount || 0), 0))}원` : '입금을 확인한 사람을 골라주세요';
+  $('#bulk-go').textContent = list.length ? `${list.length}명 입금 확인` : '입금 확인';
+  $('#bulk-go').disabled = !list.length; $('#bulk-go').toggleAttribute('disabled', !list.length);
+}
 function renderList() {
   $$('#filter button').forEach(x => x.textContent = `${FILTER_LABEL[x.dataset.f]} ${DATA.bookings.filter(b => inFilter(b, x.dataset.f)).length}`);
   const isDup = dupSet();
   const q = QUERY.trim().toLowerCase().replace(/-/g, '');
   const rows = DATA.bookings.filter(b => inFilter(b, FILTER) &&
     (!q || [b.name, b.depositor, b.phone, b.id, b.email, b.companion].some(v => String(v).toLowerCase().replace(/-/g, '').includes(q))));
-  $('#main-table').innerHTML = `<tr><th>입금</th><th>예매번호</th><th>예매자</th><th>입금자명</th><th class="num">금액</th>
+  $('#main-table').innerHTML = `<tr><th>${BULK ? '선택' : '입금'}</th><th>예매번호</th><th>예매자</th><th>입금자명</th><th class="num">금액</th>
     <th>입금 상태</th><th>안내 상태</th><th class="hide-m">메모</th><th></th></tr>` +
     (rows.length ? rows.map(b => `<tr class="${b.pay === '취소' ? 'off' : ''}">
-      <td><input type="checkbox" class="chk" aria-label="${esc(b.id)} 입금" ${b.pay === '입금완료' ? 'checked' : ''} ${b.pay === '취소' ? 'disabled' : ''}
-        onchange="setPay('${b.id}', this.checked ? '입금완료' : '미입금', this)"></td>
+      <td>${firstCell(b)}</td>
       <td class="id">${esc(b.id)}</td>
       <td class="who"><b>${esc(mName(b.name))}${b.pay !== '취소' && isDup(b) ? '<span class="tag t-bad mini" title="같은 이메일이나 전화번호로 여러 번 신청됨">중복 신청?</span>' : ''}</b><span>${[b.email ? esc(mEmail(b.email)) : '', b.phone ? esc(mPhone(b.phone)) : '', b.qty > 1 ? b.qty + '매' : '', b.companion ? '동행: ' + esc(mName(b.companion)) : ''].filter(Boolean).join(', ')}</span></td>
       <td>${esc(mName(b.depositor))}</td>
       <td class="num">${won(b.amount)}</td>
-      <td>${payTag(b.pay)}</td><td title="${esc(b.mailedAt)}">${mailTag(b)}</td>
+      <td>${payTag(b.pay)}</td><td title="${esc(b.mailedAt)}">${BUSY.has(b.id) ? busyTag(b.id) : mailTag(b)}</td>
       <td class="hide-m"><input class="memo" value="${esc(b.memo)}" placeholder="메모" aria-label="${esc(b.id)} 메모" onchange="saveMemo('${b.id}', this.value)"></td>
-      <td class="act">${actions(b)}</td></tr>`).join('')
+      <td class="act">${BUSY.has(b.id) || BULK ? '' : actions(b)}</td></tr>`).join('')
     : `<tr><td colspan="9" class="empty">조건에 맞는 예매가 없어요. 검색어나 필터를 바꿔보세요.</td></tr>`);
+  renderBulkbar();
 }
 function actions(b) {
   if (b.pay === '취소') return `<button class="btn ghost sm" onclick="setPay('${b.id}','미입금')">취소 되돌리기</button>`;
@@ -602,30 +692,72 @@ function replaceBooking(nb) {
   recompute(); renderDash(); renderList(); renderCheckin();
 }
 async function setPay(id, status, el) {
-  if (el) el.disabled = true;
+  const b = DATA.bookings.find(x => x.id === id);
+  if (status === '입금완료' && b.pay !== '입금완료') { // 메일이 나가는 되돌릴 수 없는 동작 → 이름·금액으로 확인
+    const note = mailNote(b);
+    const ok = await confirmBox({ title: '입금 확인',
+      html: `<b>${esc(mName(b.name))}</b>님 (입금자명 <b>${esc(mName(b.depositor))}</b>) <b>${won(b.amount)}원</b> 입금을 확인할까요?${note ? `<div class="warn">${note}</div>` : ''}`,
+      ok: willMail(b) ? '입금 확인하고 메일 보내기' : '입금 확인' });
+    if (!ok) { if (el) el.checked = false; return; }
+  }
+  setBusy(id, status === '입금완료' && willMail(b) ? '메일 보내는 중…' : '처리 중…');
   try {
     const r = await call('apiSetPayment', id, status);
-    replaceBooking(r.booking);
+    BUSY.delete(id); replaceBooking(r.booking);
     if (r.mail && r.mail.error) toast('입금 처리됨. 메일은 못 보냈어요: ' + r.mail.error, true);
     else if (r.mail && r.mail.noEmail) { toast(`${mName(r.booking.name)}님 입금 확인. 이메일이 없어 문자로 안내해 주세요`); openSms(r.booking.id); }
     else if (r.mail && r.mail.sent) toast(`${mName(r.booking.name)}님 입금 확인, 확정 메일 보냈어요`);
     else toast(`${mName(r.booking.name)}님을 ${status === '입금완료' ? '입금 완료' : status}로 바꿨어요`);
     refreshLogs();
-  } catch (e) { toast(errMsg(e), true); if (el) el.checked = !el.checked; }
-  finally { if (el) el.disabled = false; }
+  } catch (e) { toast(errMsg(e), true); }
+  finally { setBusy(id, null); }
 }
 async function sendConfirm(id, force) {
-  if (force && !ask('이미 확정 메일을 보낸 예매자예요. 다시 보낼까요?')) return;
-  try { const r = await call('apiSendConfirm', id, force); replaceBooking(r.booking);
+  const b = DATA.bookings.find(x => x.id === id);
+  const ok = await confirmBox(force
+    ? { title: '확정 메일 다시 보내기', html: `<b>${esc(mName(b.name))}</b>님은 이미 확정 메일을 받았어요. 같은 QR로 한 번 더 보낼까요?`, ok: '다시 보내기' }
+    : { title: '확정 메일 보내기', html: `<b>${esc(mName(b.name))}</b>님께 확정 메일과 입장 QR을 보낼까요?<div class="warn">보낸 메일은 취소할 수 없어요.</div>`, ok: '메일 보내기' });
+  if (!ok) return;
+  setBusy(id, '메일 보내는 중…');
+  try { const r = await call('apiSendConfirm', id, force); BUSY.delete(id); replaceBooking(r.booking);
     toast(r.mail.skipped ? '이미 보낸 메일이라 건너뛰었어요' : '확정 메일을 보냈어요'); refreshLogs(); }
   catch (e) { toast(errMsg(e), true); load(); }
+  finally { setBusy(id, null); }
 }
 async function sendPending() {
-  if (!ask(`이메일이 있는 안내 대기자에게 확정 메일을 보낼까요?`)) return;
-  $('#loading').hidden = false;
+  const list = DATA.bookings.filter(b => b.pay === '입금완료' && !DONE.includes(b.mail) && hasEmail(b));
+  const ok = await confirmBox({ title: `확정 메일 ${list.length}건 보내기`,
+    html: `입금은 확인됐는데 아직 메일을 못 받은 사람에게 보내요.<ul>${list.map(b => `<li>${esc(mName(b.name))}</li>`).join('')}</ul><div class="warn">보낸 메일은 취소할 수 없어요.</div>`,
+    ok: `${list.length}건 보내기` });
+  if (!ok) return;
+  $('#loading').textContent = `메일 ${list.length}건 보내는 중…`; $('#loading').hidden = false;
   try { const r = await call('apiSendPending'); toast(`${r.ok}건 보냈어요` + (r.noEmail ? `, 문자 안내 필요 ${r.noEmail}명` : '') + (r.fails.length ? `, 실패 ${r.fails.length}건: ${r.fails[0]}` : ''), !!r.fails.length); }
   catch (e) { toast(errMsg(e), true); }
+  $('#loading').textContent = '불러오는 중…';
   await load();
+}
+async function bulkPay() {
+  const list = [...SEL].map(id => DATA.bookings.find(b => b.id === id)).filter(b => b && b.pay === '미입금');
+  if (!list.length) return;
+  const mails = list.filter(willMail).length, sms = list.filter(b => !hasEmail(b)).length;
+  const sum = list.reduce((a, b) => a + (b.amount || 0), 0);
+  const ok = await confirmBox({ title: `${list.length}명 입금 확인`,
+    html: `통장 내역과 한 번 더 대조해 주세요.<ul>${list.map(b => `<li><b>${esc(mName(b.depositor))}</b> (예매자 ${esc(mName(b.name))}) ${won(b.amount)}원</li>`).join('')}</ul>합계 <b>${won(sum)}원</b>` +
+      (mails ? `<div class="warn">확정 메일 ${mails}건이 바로 나가요. 보낸 메일은 취소할 수 없어요.</div>` : '') +
+      (sms ? `<div class="warn">${sms}명은 이메일이 없어서 나중에 문자로 안내해야 해요.</div>` : ''),
+    ok: mails ? `${list.length}명 입금 확인하고 메일 보내기` : `${list.length}명 입금 확인` });
+  if (!ok) return;
+  $('#loading').hidden = false;
+  let done = 0; const fails = [];
+  for (const b of list) {
+    $('#loading').textContent = `${done + fails.length + 1} / ${list.length}명 처리 중… 창을 닫지 마세요`;
+    try { const r = await call('apiSetPayment', b.id, '입금완료'); done++; if (r.mail && r.mail.error) fails.push(`${b.name}: 메일 실패 (${r.mail.error})`); }
+    catch (e) { fails.push(`${b.name}: ${errMsg(e)}`); }
+  }
+  BULK = false; SEL.clear();
+  $('#loading').textContent = '불러오는 중…';
+  await load();
+  toast(`${done}명 입금 확인했어요` + (sms ? `, 문자 안내 필요 ${sms}명` : '') + (fails.length ? `, 문제 ${fails.length}건: ${fails[0]}` : ''), !!fails.length);
 }
 let SMS_ID = null;
 function renderTpl(t, b) {
@@ -653,10 +785,19 @@ $('#sms-done').onclick = async () => {
     toast(done ? `${mName(b.name)}님 문자 안내 완료` : '안내 완료 표시를 해제했어요'); refreshLogs(); }
   catch (e) { toast(errMsg(e), true); }
 };
+/** 취소는 되돌릴 수 있으니 확인 창 대신 바로 처리하고 [되돌리기]를 보여줌 */
 async function cancelBooking(id) {
-  const b = DATA.bookings.find(x => x.id === id);
-  if (!ask(`${mName(b.name)}님 예매를 취소할까요?\n집계에서 빠져요.`)) return;
-  setPay(id, '취소');
+  const b = DATA.bookings.find(x => x.id === id), prev = b.pay;
+  setBusy(id, '취소하는 중…');
+  try {
+    const r = await call('apiSetPayment', id, '취소'); BUSY.delete(id); replaceBooking(r.booking);
+    toast(`${mName(b.name)}님 예매를 취소했어요`, false, { label: '되돌리기', fn: async () => {
+      setBusy(id, '되돌리는 중…');
+      try { const r2 = await call('apiSetPayment', id, prev); BUSY.delete(id); replaceBooking(r2.booking); toast('취소를 되돌렸어요'); }
+      catch (e) { toast(errMsg(e), true); } finally { setBusy(id, null); }
+    } });
+  } catch (e) { toast(errMsg(e), true); }
+  finally { setBusy(id, null); }
 }
 async function saveMemo(id, memo) {
   try { await call('apiSaveMemo', id, memo); const b = DATA.bookings.find(x => x.id === id); b.memo = memo; toast('메모를 저장했어요'); }
@@ -691,8 +832,15 @@ $('#sform').onsubmit = async e => {
   try { DATA.settings = await call('apiSaveSettings', obj); renderHeader(); toast('설정을 저장했어요'); }
   catch (err) { toast(errMsg(err), true); }
 };
+$('#bulk-toggle').onclick = () => {
+  BULK = !BULK; SEL.clear();
+  if (BULK) { FILTER = '미입금'; $$('#filter button').forEach(x => x.classList.toggle('on', x.dataset.f === FILTER)); }
+  renderList();
+};
+$('#bulk-clear').onclick = () => { BULK = false; SEL.clear(); renderList(); };
+$('#bulk-go').onclick = bulkPay;
 $('#recalc').onclick = async () => {
-  if (!ask('지금 사전예매 가격으로 미입금 건의 금액을 다시 계산할까요? (입금 완료 건은 그대로)')) return;
+  if (!await confirmBox({ title: '미입금 금액 다시 계산', html: '지금 사전예매 가격으로 미입금 건의 금액을 다시 계산할까요? 입금 완료 건은 그대로 둬요.', ok: '다시 계산' })) return;
   try { const n = await call('apiRecalcUnpaid'); toast(`${n}건 금액을 바꿨어요`); load(); } catch (e) { toast(errMsg(e), true); }
 };
 $('#export').onclick = () => {
