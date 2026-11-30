@@ -306,7 +306,7 @@
       <div class="card">
         <div class="head split"><h2>확정 안내</h2><span class="big-num" id="mail-rate"></span></div>
         <div class="bar"><i id="bar-mail"></i></div>
-        <div class="legend"><span>메일 <b id="lg-mail"></b></span><span>문자 <b id="lg-sms"></b></span><span>대기 <b id="lg-mailwait"></b></span></div>
+        <div class="legend"><span>메일 보냄 <b id="lg-mail"></b></span><span>대기 <b id="lg-mailwait"></b></span><span id="lg-noemail-wrap">이메일 없음 <b id="lg-noemail"></b></span></div>
       </div>
     </div>
     <div class="card">
@@ -339,7 +339,7 @@
       <button class="btn ghost sm" id="bulk-clear">선택 끝내기</button>
       <button class="btn accent" id="bulk-go">입금 확인</button>
     </div>
-    <p class="note">입금 칸을 체크하면 확인 창이 뜨고, 확인하면 확정 메일이 나가요. 이메일이 없는 예매자는 문자 문구를 복사할 수 있는 창이 열려요. 입금이 몰렸을 땐 "여러 명 입금 확인"으로 골라서 한 번에 처리할 수 있어요.</p>
+    <p class="note">입금 칸을 체크하면 확인 창이 뜨고, 확인하면 확정 메일이 나가요. 이메일이 없는 예매자는 메일이 나가지 않아요. 입금이 몰렸을 땐 "여러 명 입금 확인"으로 골라서 한 번에 처리할 수 있어요.</p>
   </section>
 
   <!-- 입장 체크 -->
@@ -371,7 +371,7 @@
   <section class="tab" id="tab-logs">
     <div class="head flat">
       <h2 class="page-title">최근 기록 50건</h2>
-      <span class="hint">메일, 문자 안내, 입장 기록이 시간순으로 쌓여요. 전체 기록은 스프레드시트의 발송로그 시트에 있어요.</span>
+      <span class="hint">메일과 입장 기록이 시간순으로 쌓여요. 전체 기록은 스프레드시트의 발송로그 시트에 있어요.</span>
     </div>
     <div class="card tbl"><div class="tbl-wrap"><table id="log-table"></table></div></div>
   </section>
@@ -400,7 +400,6 @@
           <div class="vars">누르면 본문에 들어가요:
             <button type="button">{예매자명}</button><button type="button">{예매번호}</button><button type="button">{금액}</button><button type="button">{행사명}</button><button type="button">{행사일자}</button><button type="button">{행사장소}</button><button type="button">{입금계좌}</button><button type="button">{사전예매마감일}</button>
           </div>
-          <label class="field">이메일 없는 예매자에게 보낼 문자<textarea class="short" name="문자안내문구"></textarea></label>
         </div>
         <details class="card more">
           <summary>신청 접수 안내 메일 (선택)</summary>
@@ -424,17 +423,6 @@
   </section>
 </main>
 
-<div class="modal" id="sms" hidden><div class="box">
-  <h3>문자로 확정 안내</h3>
-  <div class="hint">이메일이 없는 예매자예요. 아래 번호로 문구를 보내고 "안내 완료"를 눌러주세요.</div>
-  <div class="phone" id="sms-phone"></div>
-  <textarea id="sms-text" aria-label="문자 문구"></textarea>
-  <div class="acts">
-    <button class="btn ghost" id="sms-close">닫기</button>
-    <button class="btn ghost" id="sms-copy">문구 복사</button>
-    <button class="btn accent" id="sms-done">안내 완료</button>
-  </div>
-</div></div>
 <div class="modal" id="confirm" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="cf-title">
   <h3 id="cf-title"></h3>
   <div class="body" id="cf-body"></div>
@@ -498,7 +486,7 @@ const DONE = ['발송완료', '문자안내'];
 const errMsg = e => (e && e.message) || String(e);
 const willMail = b => yes(DATA.settings['입금확인시자동발송']) && hasEmail(b) && !DONE.includes(b.mail);
 const mailNote = b => DONE.includes(b.mail) ? ''
-  : !hasEmail(b) ? '이메일이 없어서 메일 대신 문자 안내 창이 열려요.'
+  : !hasEmail(b) ? '이메일이 없어서 확정 메일은 나가지 않아요.'
   : willMail(b) ? '확정 메일과 입장 QR이 바로 나가요. 보낸 메일은 취소할 수 없어요.'
   : '자동 발송이 꺼져 있어서 메일은 나가지 않아요.';
 /* 처리 중인 예매: id → 표시 문구 */
@@ -520,7 +508,7 @@ function recompute() {
   DATA.stats = { bookings: active.length, totalQty, paidQty, unpaidQty: totalQty - paidQty,
     revenue: sum(paid, 'amount'), expected: sum(active, 'amount'),
     rate: totalQty ? Math.round(paidQty / totalQty * 100) : 0,
-    mailPending: paid.filter(b => !DONE.includes(b.mail)).length, canceled: list.length - active.length,
+    mailPending: paid.filter(b => !DONE.includes(b.mail) && hasEmail(b)).length, noEmail: paid.filter(b => !DONE.includes(b.mail) && !hasEmail(b)).length, canceled: list.length - active.length,
     enteredQty: sum(paid, 'entered') };
 }
 
@@ -542,8 +530,8 @@ function longDate(d) { const x = new Date(d + 'T00:00:00'); return isNaN(x) ? d 
 const payTag = p => `<span class="tag ${p === '입금완료' ? 't-ok' : p === '취소' ? 't-mute' : 't-wait'}">${p === '입금완료' ? '입금 완료' : esc(p)}</span>`;
 const mailTag = b => b.pay === '취소' ? ''
   : b.mail === '발송완료' ? '<span class="tag t-ok">메일 보냄</span>'
-  : b.mail === '문자안내' ? '<span class="tag t-ok">문자 보냄</span>'
-  : b.pay === '입금완료' && !hasEmail(b) ? '<span class="tag t-wait">문자 필요</span>'
+  : b.mail === '문자안내' ? '<span class="tag t-ok">안내 완료</span>'
+  : b.pay === '입금완료' && !hasEmail(b) ? '<span class="tag t-mute">이메일 없음</span>'
   : b.mail === '발송실패' ? '<span class="tag t-bad">발송 실패</span>'
   : b.pay === '입금완료' ? '<span class="tag t-wait">발송 대기</span>' : '<span class="tag t-mute">입금 대기</span>';
 const unit = n => `${n}<small>명</small>`;
@@ -563,36 +551,33 @@ function renderDash() {
   $('#bar-unpaid').style.width = (st.totalQty ? 100 - st.rate : 0) + '%';
   $('#lg-paid').textContent = st.paidQty + '명'; $('#lg-unpaid').textContent = st.unpaidQty + '명';
 
-  const paidList = DATA.bookings.filter(b => b.pay === '입금완료'), paidCnt = paidList.length, sent = paidCnt - st.mailPending;
+  const paidList = DATA.bookings.filter(b => b.pay === '입금완료'), paidCnt = paidList.length, sent = paidList.filter(b => DONE.includes(b.mail)).length;
   $('#mail-rate').textContent = `${sent} / ${paidCnt}`;
   $('#bar-mail').style.width = (paidCnt ? Math.round(sent / paidCnt * 100) : 0) + '%';
   $('#lg-mail').textContent = paidList.filter(b => b.mail === '발송완료').length + '명';
-  $('#lg-sms').textContent = paidList.filter(b => b.mail === '문자안내').length + '명';
   $('#lg-mailwait').textContent = st.mailPending + '명';
+  $('#lg-noemail').textContent = st.noEmail + '명'; $('#lg-noemail-wrap').hidden = !st.noEmail;
 
-  const waiting = paidList.filter(b => !DONE.includes(b.mail));
-  const wMail = waiting.filter(hasEmail).length, wSms = waiting.length - wMail;
+  const waiting = paidList.filter(b => !DONE.includes(b.mail) && hasEmail(b));
+  const wMail = waiting.length;
   $('#pending-alert').innerHTML = waiting.length ? `<div class="alert">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
-    <div class="grow">입금은 확인됐는데 아직 확정 안내를 못 받은 사람이 <b>${waiting.length}명</b> 있어요.${wSms ? ` ${wSms}명은 이메일이 없어 문자로 보내야 해요.` : ''}</div>
-    ${wMail ? `<button class="btn accent" onclick="sendPending()">메일 ${wMail}건 보내기</button>` : ''}
-    ${wSms ? `<button class="btn ghost" onclick="goFilter('mailwait')">문자 대상 보기</button>` : ''}</div>` : '';
+    <div class="grow">입금은 확인됐는데 아직 확정 안내를 못 받은 사람이 <b>${waiting.length}명</b> 있어요.</div>
+    ${wMail ? `<button class="btn accent" onclick="sendPending()">메일 ${wMail}건 보내기</button>` : ''}</div>` : '';
 
   const unpaid = DATA.bookings.filter(b => b.pay === '미입금');
   $('#unpaid-title').textContent = `미입금 ${unpaid.length}명`;
   $('#unpaid-hint').textContent = unpaid.length ? '통장 내역의 입금자명과 대조해서 입금 확인을 눌러주세요. 확인 창에서 한 번 더 확인하면 확정 메일이 나가요.' : '';
-  $('#unpaid-table').innerHTML = unpaid.length ? `<tr><th>입금 확인</th><th>입금자명</th><th>예매자</th><th class="num">금액</th><th class="hide-m">신청일</th><th>경과</th></tr>` +
+  $('#unpaid-table').innerHTML = unpaid.length ? `<tr><th>입금 확인</th><th>입금자명</th><th>예매자</th><th class="num">금액</th><th class="hide-m">신청일</th></tr>` +
     unpaid.map(b => { const n = daysSince(b.createdAt);
-      const age = n == null ? '' : `<span class="tag ${n >= 7 ? 't-bad' : n >= 4 ? 't-wait' : 't-mute'}">${n <= 0 ? '오늘' : n + '일째'}</span>`;
       return `<tr><td>${BUSY.has(b.id) ? busyTag(b.id) : `<input type="checkbox" class="chk" aria-label="${esc(b.name)} 입금 확인" onchange="setPay('${b.id}', this.checked ? '입금완료' : '미입금', this)">`}</td>
-      <td><b>${esc(mName(b.depositor))}</b></td><td>${esc(mName(b.name))}</td><td class="num">${won(b.amount)}원</td>
-      <td class="when hide-m">${n === 0 ? '오늘' : esc(mdDate(b.createdAt))}</td><td>${age}</td></tr>`; }).join('')
+      <td><b>${esc(b.depositor)}</b></td><td>${esc(mName(b.name))}</td><td class="num">${won(b.amount)}원</td>
+      <td class="when hide-m">${n === 0 ? '오늘' : esc(mdDate(b.createdAt))}</td></tr>`; }).join('')
     : '<tr><td class="empty">미입금자가 없어요. 모두 입금을 마쳤어요.</td></tr>';
   // 폰에서는 카드로 (입금자명 크게, 버튼 크게)
   $('#unpaid-cards').innerHTML = unpaid.length ? unpaid.map(b => { const n = daysSince(b.createdAt);
-    const age = n == null ? '' : `<span class="tag ${n >= 7 ? 't-bad' : n >= 4 ? 't-wait' : 't-mute'}">${n <= 0 ? '오늘' : n + '일째'}</span>`;
-    return `<div class="pcard"><div class="info"><b>${esc(mName(b.depositor))}</b><span>예매자 ${esc(mName(b.name))}, ${n === 0 ? '오늘' : esc(mdDate(b.createdAt))} 신청</span>
-      <div class="amt">${won(b.amount)}원 ${age}</div></div>
+    return `<div class="pcard"><div class="info"><b>${esc(b.depositor)}</b><span>예매자 ${esc(mName(b.name))}, ${n === 0 ? '오늘' : esc(mdDate(b.createdAt))} 신청</span>
+      <div class="amt">${won(b.amount)}원</div></div>
       ${BUSY.has(b.id) ? busyTag(b.id) : `<button class="btn accent" onclick="setPay('${b.id}', '입금완료')">입금 확인</button>`}</div>`; }).join('')
     : '<p class="empty" style="margin:0">미입금자가 없어요. 모두 입금을 마쳤어요.</p>';
 }
@@ -604,7 +589,7 @@ function dupSet() {
 }
 function goFilter(f) { $$('nav button')[1].click(); $$('#filter button').find(x => x.dataset.f === f).click(); }
 const FILTER_LABEL = { all: '전체', '미입금': '미입금', '입금완료': '입금 완료', mailwait: '안내 대기', '취소': '취소' };
-const inFilter = (b, f) => f === 'all' ? true : f === 'mailwait' ? b.pay === '입금완료' && !DONE.includes(b.mail) : b.pay === f;
+const inFilter = (b, f) => f === 'all' ? true : f === 'mailwait' ? b.pay === '입금완료' && !DONE.includes(b.mail) && hasEmail(b) : b.pay === f;
 /* 여러 명 입금 확인: 선택 모드에서만 미입금 행을 고를 수 있음 */
 let BULK = false; const SEL = new Set();
 function firstCell(b) {
@@ -634,7 +619,7 @@ function renderList() {
       <td>${firstCell(b)}</td>
       <td class="id">${esc(b.id)}</td>
       <td class="who"><b>${esc(mName(b.name))}${b.pay !== '취소' && isDup(b) ? '<span class="tag t-bad mini" title="같은 이메일이나 전화번호로 여러 번 신청됨">중복 신청?</span>' : ''}</b><span>${[b.email ? esc(mEmail(b.email)) : '', b.phone ? esc(mPhone(b.phone)) : '', b.qty > 1 ? b.qty + '매' : '', b.companion ? '동행: ' + esc(mName(b.companion)) : ''].filter(Boolean).join(', ')}</span></td>
-      <td>${esc(mName(b.depositor))}</td>
+      <td>${esc(b.depositor)}</td>
       <td class="num">${won(b.amount)}</td>
       <td>${payTag(b.pay)}</td><td title="${esc(b.mailedAt)}">${BUSY.has(b.id) ? busyTag(b.id) : mailTag(b)}</td>
       <td class="hide-m"><input class="memo" value="${esc(b.memo)}" placeholder="메모" aria-label="${esc(b.id)} 메모" onchange="saveMemo('${b.id}', this.value)"></td>
@@ -645,8 +630,7 @@ function renderList() {
 function actions(b) {
   if (b.pay === '취소') return `<button class="btn ghost sm" onclick="setPay('${b.id}','미입금')">취소 되돌리기</button>`;
   const send = b.pay !== '입금완료' ? ''
-    : b.mail === '문자안내' ? `<button class="btn ghost sm" onclick="openSms('${b.id}')">문자 다시 보기</button>`
-    : !hasEmail(b) ? `<button class="btn sm" onclick="openSms('${b.id}')">문자 안내</button>`
+    : b.mail === '문자안내' || !hasEmail(b) ? ''
     : (b.mail === '발송완료' ? `<button class="btn ghost sm" onclick="sendConfirm('${b.id}', true)">다시 보내기</button>`
                               : `<button class="btn accent sm" onclick="sendConfirm('${b.id}', false)">확정 메일 보내기</button>`);
   return send + ` <button class="btn ghost sm" onclick="cancelBooking('${b.id}')">취소</button>`;
@@ -709,7 +693,7 @@ function renderPreview() {
   const f = $('#sform'), get = n => f.elements[n].type === 'checkbox' ? f.elements[n].checked : f.elements[n].value;
   const b = DATA.bookings[0] || { name: '홍길동', qty: 1, amount: 4000, id: 'TF-0001', depositor: '홍길동' };
   const vars = { '행사명': get('행사명'), '행사일자': get('행사일자'), '행사장소': get('행사장소'), '입금계좌': get('입금계좌'),
-    '사전예매마감일': get('사전예매마감일'), '예매자명': mName(b.name), '수량': b.qty, '금액': won(b.amount), '예매번호': b.id, '입금자명': mName(b.depositor) };
+    '사전예매마감일': get('사전예매마감일'), '예매자명': mName(b.name), '수량': b.qty, '금액': won(b.amount), '예매번호': b.id, '입금자명': b.depositor };
   const r = t => String(t).replace(/\{([^}]+)\}/g, (m, k) => vars[k] !== undefined ? vars[k] : m);
   const qr = get('확정메일QR포함') ? `<div class="ticket">
     <div class="t-top"><span class="t-label">입장권</span><div class="t-name">${esc(get('행사명'))}</div><div class="t-when">${esc(get('행사일자'))}\n${esc(get('행사장소'))}</div></div>
@@ -741,7 +725,7 @@ async function setPay(id, status, el) {
   if (status === '입금완료' && b.pay !== '입금완료') { // 메일이 나가는 되돌릴 수 없는 동작 → 이름·금액으로 확인
     const note = mailNote(b);
     const ok = await confirmBox({ title: '입금 확인',
-      html: `<b>${esc(mName(b.name))}</b>님 (입금자명 <b>${esc(mName(b.depositor))}</b>) <b>${won(b.amount)}원</b> 입금을 확인할까요?${note ? `<div class="warn">${note}</div>` : ''}`,
+      html: `<b>${esc(mName(b.name))}</b>님 (입금자명 <b>${esc(b.depositor)}</b>) <b>${won(b.amount)}원</b> 입금을 확인할까요?${note ? `<div class="warn">${note}</div>` : ''}`,
       ok: willMail(b) ? '입금 확인하고 메일 보내기' : '입금 확인' });
     if (!ok) { if (el) el.checked = false; return; }
   }
@@ -750,7 +734,7 @@ async function setPay(id, status, el) {
     const r = await call('apiSetPayment', id, status);
     BUSY.delete(id); replaceBooking(r.booking);
     if (r.mail && r.mail.error) toast('입금 처리됨. 메일은 못 보냈어요: ' + r.mail.error, true);
-    else if (r.mail && r.mail.noEmail) { toast(`${mName(r.booking.name)}님 입금 확인. 이메일이 없어 문자로 안내해 주세요`); openSms(r.booking.id); }
+    else if (r.mail && r.mail.noEmail) toast(`${mName(r.booking.name)}님 입금 확인. 이메일이 없어 메일은 보내지 않았어요`);
     else if (r.mail && r.mail.sent) toast(`${mName(r.booking.name)}님 입금 확인, 확정 메일 보냈어요`);
     else toast(`${mName(r.booking.name)}님을 ${status === '입금완료' ? '입금 완료' : status}로 바꿨어요`);
     refreshLogs();
@@ -776,7 +760,7 @@ async function sendPending() {
     ok: `${list.length}건 보내기` });
   if (!ok) return;
   $('#loading').textContent = `메일 ${list.length}건 보내는 중…`; $('#loading').hidden = false;
-  try { const r = await call('apiSendPending'); toast(`${r.ok}건 보냈어요` + (r.noEmail ? `, 문자 안내 필요 ${r.noEmail}명` : '') + (r.fails.length ? `, 실패 ${r.fails.length}건: ${r.fails[0]}` : ''), !!r.fails.length); }
+  try { const r = await call('apiSendPending'); toast(`${r.ok}건 보냈어요` + '' + (r.fails.length ? `, 실패 ${r.fails.length}건: ${r.fails[0]}` : ''), !!r.fails.length); }
   catch (e) { toast(errMsg(e), true); }
   $('#loading').textContent = '불러오는 중…';
   await load();
@@ -787,9 +771,9 @@ async function bulkPay() {
   const mails = list.filter(willMail).length, sms = list.filter(b => !hasEmail(b)).length;
   const sum = list.reduce((a, b) => a + (b.amount || 0), 0);
   const ok = await confirmBox({ title: `${list.length}명 입금 확인`,
-    html: `통장 내역과 한 번 더 대조해 주세요.<ul>${list.map(b => `<li><b>${esc(mName(b.depositor))}</b> (예매자 ${esc(mName(b.name))}) ${won(b.amount)}원</li>`).join('')}</ul>합계 <b>${won(sum)}원</b>` +
+    html: `통장 내역과 한 번 더 대조해 주세요.<ul>${list.map(b => `<li><b>${esc(b.depositor)}</b> (예매자 ${esc(mName(b.name))}) ${won(b.amount)}원</li>`).join('')}</ul>합계 <b>${won(sum)}원</b>` +
       (mails ? `<div class="warn">확정 메일 ${mails}건이 바로 나가요. 보낸 메일은 취소할 수 없어요.</div>` : '') +
-      (sms ? `<div class="warn">${sms}명은 이메일이 없어서 나중에 문자로 안내해야 해요.</div>` : ''),
+      (sms ? `<div class="warn">${sms}명은 이메일이 없어서 메일이 나가지 않아요.</div>` : ''),
     ok: mails ? `${list.length}명 입금 확인하고 메일 보내기` : `${list.length}명 입금 확인` });
   if (!ok) return;
   $('#loading').hidden = false;
@@ -802,34 +786,8 @@ async function bulkPay() {
   BULK = false; SEL.clear();
   $('#loading').textContent = '불러오는 중…';
   await load();
-  toast(`${done}명 입금 확인했어요` + (sms ? `, 문자 안내 필요 ${sms}명` : '') + (fails.length ? `, 문제 ${fails.length}건: ${fails[0]}` : ''), !!fails.length);
+  toast(`${done}명 입금 확인했어요` + (sms ? `, 이메일 없음 ${sms}명` : '') + (fails.length ? `, 문제 ${fails.length}건: ${fails[0]}` : ''), !!fails.length);
 }
-let SMS_ID = null;
-function renderTpl(t, b) {
-  const s = DATA.settings;
-  const v = { '행사명': s['행사명'], '행사일자': s['행사일자'], '행사장소': s['행사장소'], '입금계좌': s['입금계좌'], '사전예매마감일': s['사전예매마감일'],
-    '예매자명': b.name, '수량': b.qty, '금액': won(b.amount), '예매번호': b.id, '입금자명': b.depositor };
-  return String(t || '').replace(/\{([^}]+)\}/g, (m, k) => v[k] !== undefined ? v[k] : m);
-}
-function openSms(id) {
-  const b = DATA.bookings.find(x => x.id === id); SMS_ID = id;
-  $('#sms-phone').textContent = b.phone || '전화번호 없음';
-  $('#sms-text').value = renderTpl(DATA.settings['문자안내문구'], b);
-  $('#sms-done').textContent = b.mail === '문자안내' ? '안내 완료 해제' : '안내 완료';
-  $('#sms').hidden = false;
-}
-$('#sms-close').onclick = () => $('#sms').hidden = true;
-$('#sms-copy').onclick = async () => {
-  const ta = $('#sms-text');
-  try { await navigator.clipboard.writeText(ta.value); toast('문구를 복사했어요'); }
-  catch (e) { ta.select(); toast('문구를 선택해 두었어요. Ctrl/⌘+C로 복사하세요'); }
-};
-$('#sms-done').onclick = async () => {
-  const b = DATA.bookings.find(x => x.id === SMS_ID), done = b.mail !== '문자안내';
-  try { const r = await call('apiMarkManual', SMS_ID, done); replaceBooking(r.booking); $('#sms').hidden = true;
-    toast(done ? `${mName(b.name)}님 문자 안내 완료` : '안내 완료 표시를 해제했어요'); refreshLogs(); }
-  catch (e) { toast(errMsg(e), true); }
-};
 /** 취소는 되돌릴 수 있으니 확인 창 대신 바로 처리하고 [되돌리기]를 보여줌 */
 async function cancelBooking(id) {
   const b = DATA.bookings.find(x => x.id === id), prev = b.pay;
@@ -891,7 +849,7 @@ $('#recalc').onclick = async () => {
 $('#export').onclick = () => {
   if (!IS_GAS) return toast('미리보기에서는 내려받기가 막혀 있어요. 실제 웹앱에서는 CSV로 저장돼요.');
   const head = ['예매번호','신청일시','이름','입금자명','연락처','이메일','수량','금액','입금상태','메일상태','메모'];
-  const rows = DATA.bookings.map(b => [b.id,b.createdAt,mName(b.name),mName(b.depositor),mPhone(b.phone),mEmail(b.email),b.qty,b.amount,b.pay,b.mail,b.memo]);
+  const rows = DATA.bookings.map(b => [b.id,b.createdAt,mName(b.name),b.depositor,mPhone(b.phone),mEmail(b.email),b.qty,b.amount,b.pay,b.mail,b.memo]);
   const csv = '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
   a.download = `CueOn_${DATA.settings['행사명'] || '예매'}_${new Date().toISOString().slice(0,10)}.csv`; a.click();
@@ -909,10 +867,10 @@ const Mock = (() => {
   const bookings = names.map((n, i) => {
     const pay = i < 9 ? '입금완료' : i === 15 ? '취소' : '미입금';
     return { row: i + 2, id: 'TF-' + String(i + 1).padStart(4, '0'), createdAt: `2026-11-${String(18 + Math.floor(i * 0.8)).padStart(2,'0')} ${10 + i % 9}:${String(i * 7 % 60).padStart(2,'0')}`,
-      name: n, email: i === 0 ? '' : i === 13 ? 'user2@example.com' : `user${i + 1}@example.com`, phone: i === 0 ? '010-1000-2000' : '', qty: 1, amount: 4000,
+      name: n, email: i === 13 ? 'user2@example.com' : `user${i + 1}@example.com`, phone: i === 0 ? '010-1000-2000' : '', qty: 1, amount: 4000,
       companion: '', entered: i < 4 ? 1 : 0, enteredAt: i < 4 ? '2026-12-19 18:4' + i : '',
       depositor: i === 4 ? '정도윤엄마' : n, pay, paidAt: pay === '입금완료' ? '2026-11-28 21:00' : '',
-      mail: i === 0 ? '문자안내' : i < 7 ? '발송완료' : '미발송', mailedAt: i < 7 ? '2026-11-28 21:01' : '', memo: i === 4 ? '어머니 명의로 입금' : '' };
+      mail: i < 7 ? '발송완료' : '미발송', mailedAt: i < 7 ? '2026-11-28 21:01' : '', memo: i === 4 ? '어머니 명의로 입금' : '' };
   });
   const logs = bookings.filter(b => DONE.includes(b.mail)).map(b => ({ at: b.mailedAt, id: b.id, to: b.email || b.phone, type: b.mail === '문자안내' ? '문자(수동)' : '확정', result: '성공', detail: `[${settings['행사명']}] 사전예매가 확정되었습니다` })).reverse();
   let quota = 93;
