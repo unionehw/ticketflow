@@ -6,7 +6,8 @@
 <meta name="description" content="공연 사전예매의 입금 확인, 확정 메일, 현장 입장을 관리하는 운영자 화면">
 <title>TicketFlow 관리자</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
 /* Hallmark · checked: 2026-11-30 · genre: modern-minimal (inferred) · shape: app screen
  * floor: 0 FAIL · fixed: 48 (tokens), 34, 10a, 39a, 40, 26b, 24b, F3, F23 · dismissed: 70 (counts real rows, no send) · structural: none printed
@@ -29,8 +30,8 @@
     /* 덮개 · 그림자 */
     --scrim:rgba(20,24,51,.5); --veil:rgba(242,243,247,.85); --lift:rgba(20,24,51,.25);
     /* 글꼴 */
-    --font-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
-    --font-display:"Black Han Sans","IBM Plex Sans KR",sans-serif;
+    --font-body:"Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
+    --font-display:"Black Han Sans","Pretendard",sans-serif;
     --display:var(--font-display);
     --ease:cubic-bezier(.2,.7,.2,1);
   }
@@ -43,10 +44,12 @@
 
   /* 헤더 = 손목밴드 */
   header{background:var(--navy);color:var(--on-dark);padding:20px 32px 0}
-  .top{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-  .brand{font-family:var(--font-display);font-size:22px;line-height:1}
+  .top{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+  .titles{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .brand{font-family:var(--font-display);font-size:20px;line-height:1}
   .brand span{color:var(--bolt)}
-  #h-event{font-family:var(--font-display);font-size:19px}
+  .event-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  #h-event{font-family:var(--font-display);font-size:28px;line-height:1.1;overflow-wrap:break-word;min-width:0}
   #h-dday{background:var(--bolt);color:var(--navy);font-weight:700;font-size:12px;padding:4px 12px;border-radius:99px}
   #h-dday:empty{display:none}
   #h-when{font-size:13px;color:var(--on-dark-sub)}
@@ -55,8 +58,10 @@
   .switch input{accent-color:var(--bolt)}
   .pill{font-size:12px;padding:4px 12px;border-radius:99px;background:var(--on-dark-fill);color:var(--on-dark-sub)}
   header .btn.ghost{background:transparent;color:var(--on-dark);border-color:var(--on-dark-line)}
-  nav{display:flex;gap:4px;margin-top:16px;overflow-x:auto}
-  nav button{all:unset;cursor:pointer;color:var(--on-dark-mute);padding:12px 16px 8px;border-bottom:4px solid transparent;font-weight:600;white-space:nowrap}
+  /* 탭 5개가 화면 끝까지 균등하게 */
+  nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:16px}
+  nav button{all:unset;cursor:pointer;color:var(--on-dark-mute);padding:12px 8px 8px;border-bottom:4px solid transparent;font-weight:600;white-space:nowrap;text-align:center;
+    overflow:hidden;text-overflow:ellipsis}
   nav button:hover{color:var(--on-dark)}
   nav button:active{color:var(--on-dark)}
   nav button.on{color:var(--on-dark);border-color:var(--on-dark)}
@@ -250,7 +255,8 @@
     td.act .btn{margin:4px 0 4px 8px}
     .chk{width:28px;height:28px}
     .seg button{padding:12px 16px}
-    nav button{padding:12px 16px 8px}
+    nav button{padding:12px 4px 8px;font-size:13px}
+    #h-event{font-size:24px}
     .switch{min-height:44px}
   }
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -260,10 +266,10 @@
 <div id="demo" class="demo" hidden>미리보기 모드라서 가상 데이터로 동작해요. Apps Script 웹앱으로 배포하면 실제 시트와 연결돼요. QR 스캔 화면 보기: <a href="Checkin.html#demo-ok" style="color:inherit">입장 가능</a>, <a href="Checkin.html#demo-used" style="color:inherit">이미 입장</a>, <a href="Checkin.html#demo-unpaid" style="color:inherit">입금 미확인</a></div>
 <header>
   <div class="wrap top">
-    <div class="brand">Ticket<span>Flow</span></div>
-    <div id="h-event">-</div>
-    <span id="h-dday"></span>
-    <span id="h-when"></span>
+    <div class="titles">
+      <div class="brand">Ticket<span>Flow</span></div>
+      <div class="event-line"><div id="h-event">-</div><span id="h-dday"></span><span id="h-when"></span></div>
+    </div>
     <div class="grow"></div>
     <label class="switch"><input type="checkbox" id="mask"> 개인정보 가리기</label>
     <span class="pill" id="h-quota">메일 잔여 -</span>
