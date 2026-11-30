@@ -353,16 +353,27 @@ function buildQrMail_(b, body, s, sh, row) {
   const url = checkinUrl_(s) + '?t=' + token;
   const blob = qrBlob_(url);
   const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // 메일 앱 호환을 위해 table + 인라인 스타일로 만든 티켓 카드 (웹폰트 없이 시스템 글꼴)
+  const font = 'Apple SD Gothic Neo,Malgun Gothic,Noto Sans KR,sans-serif';
+  const admit = b.qty > 1 ? `이 QR로 ${b.qty}명까지 입장할 수 있어요.` : '이 QR로 1명 입장할 수 있어요.';
   const html =
-    '<div style="font-family:Apple SD Gothic Neo,Malgun Gothic,sans-serif;font-size:15px;line-height:1.7;color:#1d1b18;max-width:480px">' +
+    `<div style="font-family:${font};font-size:15px;line-height:1.7;color:#141833;max-width:440px">` +
     esc(body).replace(/\n/g, '<br>') +
-    '<div style="margin-top:24px;padding:20px;border:1px solid #e6e2da;border-radius:14px;text-align:center">' +
-    '<div style="font-weight:700;font-size:16px">' + esc(s['행사명']) + ' 입장 QR</div>' +
-    '<div style="color:#6b665e;font-size:13px">' + esc(b.name) + ' · ' + b.qty + '매 · ' + esc(b.id) + '</div>' +
-    (blob ? '<img src="cid:qr" width="240" height="240" style="margin:14px auto;display:block" alt="입장 QR">'
-          : '<p style="color:#c92a2a">QR 이미지를 만들지 못했어요. 현장에서 성함을 말씀해 주세요.</p>') +
-    '<div style="color:#6b665e;font-size:12px">이 QR은 ' + b.qty + '명까지 입장할 수 있어요. 다른 사람과 공유하지 마세요.</div>' +
-    '</div></div>';
+    '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin-top:28px;border-collapse:separate;' +
+      'border:2px solid #141833;border-radius:16px;overflow:hidden;max-width:420px">' +
+    '<tr><td style="background:#141833;padding:20px 22px 18px;color:#ffffff">' +
+      '<div style="display:inline-block;background:#FFD60A;color:#141833;font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px">입장권</div>' +
+      `<div style="font-size:24px;font-weight:800;line-height:1.25;margin-top:10px;letter-spacing:-.01em">${esc(s['행사명'])}</div>` +
+      `<div style="font-size:14px;color:#C9CCE0;margin-top:4px">${esc(s['행사일자'])}<br>${esc(s['행사장소'])}</div>` +
+    '</td></tr>' +
+    '<tr><td style="padding:0 18px"><div style="border-top:2px dashed #C9CCE0;height:0;line-height:0;font-size:0">&nbsp;</div></td></tr>' +
+    '<tr><td style="padding:18px 22px 22px;text-align:center;background:#ffffff">' +
+      (blob ? '<img src="cid:qr" width="220" height="220" style="display:block;margin:0 auto" alt="입장 QR">'
+            : '<p style="color:#E5383B;margin:0">QR 이미지를 만들지 못했어요. 현장에서 성함을 말씀해 주세요.</p>') +
+      `<div style="font-size:20px;font-weight:800;margin-top:12px">${esc(b.name)}</div>` +
+      `<div style="font-size:13px;color:#5F6478">예매번호 ${esc(b.id)}</div>` +
+      `<div style="font-size:12px;color:#5F6478;margin-top:10px">${admit} 다른 사람과 공유하지 마세요.</div>` +
+    '</td></tr></table></div>';
   return blob ? { htmlBody: html, inlineImages: { qr: blob } } : { htmlBody: html };
 }
 
