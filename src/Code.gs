@@ -1,10 +1,10 @@
 /**
- * TicketFlow — 행사 예매 · 입금 관리 자동화
+ * CueOn — 행사 예매 · 입금 관리 자동화
  * Google Apps Script (구글폼 응답이 연결된 스프레드시트에 바인딩해서 사용)
  *
  * 시트 구조
  *  - 설문지 응답 시트1 : 구글폼 원본 (절대 수정하지 않음)
- *  - 예매             : TicketFlow가 관리하는 예매 원장 (입금/발송 상태 포함)
+ *  - 예매             : CueOn이 관리하는 예매 원장 (입금/발송 상태 포함)
  *  - 설정             : 행사별 설정값 (행사명, 가격, 메일 템플릿, 폼 항목 매핑)
  *  - 발송로그          : 모든 메일 발송 이력
  */
@@ -63,7 +63,7 @@ const DEFAULT_SETTINGS = [
 /* ───────────────────────── 메뉴 & 초기 설정 ───────────────────────── */
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('TicketFlow')
+  SpreadsheetApp.getUi().createMenu('CueOn')
     .addItem('① 초기 설정 (시트 생성)', 'setup')
     .addItem('② 폼 제출 트리거 설치', 'installTrigger')
     .addItem('③ 기존 응답 가져오기', 'importExistingResponses')
@@ -96,7 +96,7 @@ function setup() {
   bookings.getRange(2, C.PAY, 1000, 1).setDataValidation(rule);
 
   ensureSheet_(ss, SHEETS.LOG, LOG_HEADERS);
-  SpreadsheetApp.getActive().toast('시트가 준비되었습니다. 설정 시트에서 행사 정보와 폼 항목 이름을 확인하세요.', 'TicketFlow', 8);
+  SpreadsheetApp.getActive().toast('시트가 준비되었습니다. 설정 시트에서 행사 정보와 폼 항목 이름을 확인하세요.', 'CueOn', 8);
 }
 
 function installTrigger() {
@@ -105,7 +105,7 @@ function installTrigger() {
     .filter(t => t.getHandlerFunction() === 'onFormSubmitHandler')
     .forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('onFormSubmitHandler').forSpreadsheet(ss).onFormSubmit().create();
-  ss.toast('폼 제출 시 자동으로 예매 시트에 등록됩니다.', 'TicketFlow', 6);
+  ss.toast('폼 제출 시 자동으로 예매 시트에 등록됩니다.', 'CueOn', 6);
 }
 
 function ensureSheet_(ss, name, headers) {
@@ -122,7 +122,7 @@ function ensureSheet_(ss, name, headers) {
 
 function getSettings_() {
   const sh = SpreadsheetApp.getActive().getSheetByName(SHEETS.SETTINGS);
-  if (!sh) throw new Error('설정 시트가 없습니다. TicketFlow > ① 초기 설정을 먼저 실행하세요.');
+  if (!sh) throw new Error('설정 시트가 없습니다. CueOn > ① 초기 설정을 먼저 실행하세요.');
   const out = {};
   DEFAULT_SETTINGS.forEach(r => out[r[0]] = r[1]);
   if (sh.getLastRow() < 2) return out;
@@ -158,7 +158,7 @@ function onFormSubmitHandler(e) {
 
 function importExistingResponses() {
   const created = withLock_(() => syncResponses_());
-  SpreadsheetApp.getActive().toast(`${created.length}건을 새로 가져왔습니다. (이미 가져온 응답은 건너뜀)`, 'TicketFlow', 6);
+  SpreadsheetApp.getActive().toast(`${created.length}건을 새로 가져왔습니다. (이미 가져온 응답은 건너뜀)`, 'CueOn', 6);
 }
 
 function getResponseSheet_(s) {
@@ -423,7 +423,7 @@ function doGet(e) {
     return t.evaluate().setTitle('입장 체크').addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
   return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('TicketFlow 관리자')
+    .setTitle('CueOn 관리자')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="공연 사전예매의 입금 확인, 확정 메일, 현장 입장을 관리하는 운영자 화면">
-<title>TicketFlow 관리자</title>
+<title>CueOn 관리자</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
@@ -14,7 +14,7 @@
  * built: the project · redesign: polish */
   :root{
     /* 브랜드 */
-    --navy:#141833; --cobalt:#2B44FF; --bolt:#FFD60A;
+    --navy:#141833; --cobalt:#2B44FF; --bolt:#FFD60A; --brand-blue:#5B66FF;
     /* 바탕 · 면 · 글자 */
     --bg:#F2F3F7; --surface:#FFFFFF; --surface-hover:#F8F9FC; --track:#E7E9F0;
     --ink:#141833; --sub:#5F6478; --ink-off:#9EA3C0; --line:#DDE0EA; --row:#EEF0F5;
@@ -46,8 +46,10 @@
   header{background:var(--navy);color:var(--on-dark);padding:20px 32px 0}
   .top{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
   .titles{display:flex;flex-direction:column;gap:8px;min-width:0}
-  .brand{font-family:var(--font-display);font-size:20px;line-height:1}
-  .brand span{color:var(--bolt)}
+  /* CueOn 워드마크: Cue(흰) + On(브랜드 블루) + 점 */
+  .brand{font-family:var(--font-body);font-weight:800;font-size:22px;line-height:1;letter-spacing:-.02em}
+  .brand .cue,.brand .dot{color:var(--on-dark)}
+  .brand .on{color:var(--brand-blue)}
   .event-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   #h-event{font-family:var(--font-display);font-size:28px;line-height:1.1;overflow-wrap:break-word;min-width:0}
   #h-dday{background:var(--bolt);color:var(--navy);font-weight:700;font-size:12px;padding:4px 12px;border-radius:99px}
@@ -267,7 +269,7 @@
 <header>
   <div class="wrap top">
     <div class="titles">
-      <div class="brand">Ticket<span>Flow</span></div>
+      <div class="brand" aria-label="CueOn"><span class="cue">Cue</span><span class="on">On</span><span class="dot">.</span></div>
       <div class="event-line"><div id="h-event">-</div><span id="h-dday"></span><span id="h-when"></span></div>
     </div>
     <div class="grow"></div>
@@ -892,7 +894,7 @@ $('#export').onclick = () => {
   const rows = DATA.bookings.map(b => [b.id,b.createdAt,mName(b.name),mName(b.depositor),mPhone(b.phone),mEmail(b.email),b.qty,b.amount,b.pay,b.mail,b.memo]);
   const csv = '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-  a.download = `TicketFlow_${DATA.settings['행사명'] || '예매'}_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+  a.download = `CueOn_${DATA.settings['행사명'] || '예매'}_${new Date().toISOString().slice(0,10)}.csv`; a.click();
 };
 
 /* ───── 미리보기용 가상 데이터 (Apps Script에서는 사용 안 함) ───── */
