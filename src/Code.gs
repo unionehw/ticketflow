@@ -395,8 +395,12 @@ function checkinUrl_(s) {
   return u.replace(/\?.*$/, '');
 }
 
-/** QR 이미지 생성 (외부 QR API. URL 속 토큰만 전달되고 개인정보는 보내지 않음) */
+/**
+ * QR 이미지 생성. 먼저 Apps Script 안에서 직접 만들고(Qr.gs, 외부 전송 없음),
+ * 만에 하나 실패하면 외부 QR API로 한 번 더 시도 (토큰이 든 URL만 전달, 개인정보 없음)
+ */
 function qrBlob_(text) {
+  try { return qrPngBlob_(text); } catch (err) { console.warn('내부 QR 생성 실패, 외부 API로 대체: ' + err); }
   const apis = [
     'https://quickchart.io/qr?size=480&margin=2&ecLevel=M&text=',
     'https://api.qrserver.com/v1/create-qr-code/?size=480x480&margin=8&data=',
