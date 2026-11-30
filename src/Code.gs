@@ -20,8 +20,8 @@ const C = { ID: 1, CREATED: 2, NAME: 3, EMAIL: 4, PHONE: 5, QTY: 6, AMOUNT: 7, D
 const LOG_HEADERS = ['일시', '예매ID', '수신자', '유형', '결과', '상세'];
 
 const PAY = { UNPAID: '미입금', PAID: '입금완료', CANCELED: '취소' };
-const MAIL = { NONE: '미발송', SENT: '발송완료', FAILED: '발송실패', MANUAL: '문자안내' };
-const DONE_MAIL = [MAIL.SENT, MAIL.MANUAL]; // 안내가 끝난 상태
+const MAIL = { NONE: '미발송', SENT: '발송완료', FAILED: '발송실패', MANUAL: '문자안내', ONSITE: '현장판매' };
+const DONE_MAIL = [MAIL.SENT, MAIL.MANUAL, MAIL.ONSITE]; // 안내가 끝난 상태 (현장 판매는 안내 불필요)
 const TZ = 'Asia/Seoul';
 
 const DEFAULT_SETTINGS = [
@@ -487,6 +487,31 @@ function apiCheckin(session, ref, count, byId) {
 }
 
 /** 입장 되돌리기 (잘못 누른 경우) */
+/**
+ * 현장 판매: 입구에서 스태프가 결제를 직접 확인하고 등록.
+ * 예매번호는 W-0001부터 (폼 응답 번호 TF-와 겹치지 않음), 금액은 설정의 현장예매가격.
+ * enterNow면 등록과 동시에 1명 입장 처리.
+ */
+function apiAddWalkIn(session, name, phone, enterNow) {
+  return api_(session, () => {
+    const nm = String(name || '').trim().slice(0, 40);
+    if (!nm) throw new Error('이름을 입력해 주세요.');
+    const s = getSettings_();
+    const price = toNum_(s['현장예매가격']) || toNum_(s['사전예매가격']);
+    const sh = SpreadsheetApp.getActive().getSheetByName(SHEETS.BOOKINGS);
+    const n = sh.getLastRow() - 1;
+    const ids = n > 0 ? sh.getRange(2, C.ID, n, 1).getValues().map(r => String(r[0])) : [];
+    const seq = ids.filter(x => /^W-\d+$/.test(x)).map(x => Number(x.slice(2))).reduce((a, b) => Math.max(a, b), 0) + 1;
+    const id = 'W-' + String(seq).padStart(4, '0');
+    const now = new Date();
+    const row = [id, now, nm, '', normPhone_(phone), 1, price, nm,
+      PAY.PAID, now, MAIL.ONSITE, '', '현장 판매', '', '', newToken_(), enterNow ? 1 : 0, enterNow ? now : ''];
+    sh.getRange(sh.getLastRow() + 1, 1, 1, BOOKING_HEADERS.length).setValues([row]);
+    log_(id, normPhone_(phone) || nm, '현장판매', '성공', `${nm} ${price.toLocaleString('ko-KR')}원` + (enterNow ? ', 바로 입장' : ''));
+    return { booking: findBooking_(id).b, summary: entrySummary_() };
+  });
+}
+
 function apiUndoCheckin(session, id) {
   return api_(session, () => {
     const { sh, row, b } = findBooking_(id);
